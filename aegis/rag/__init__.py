@@ -8,10 +8,15 @@ from aegis.rag.embeddings import (
     OpenAIEmbeddings,
     SentenceTransformerEmbeddings,
 )
-from aegis.rag.retriever import RAGKnowledgeBase, RetrievedEvidence, get_rag_knowledge_base
+from aegis.rag.retriever import (
+    RAGKnowledgeBase,
+    RetrievedEvidence,
+    get_rag_knowledge_base,
+    set_rag_knowledge_base,
+)
 from aegis.rag.vector_store import (
     BaseVectorStore,
-    PostgresVectorStore,
+    InMemoryVectorStore,
     VectorSearchResult,
     get_vector_store,
 )
@@ -25,10 +30,11 @@ __all__ = [
     "FastDenseEmbeddings",
     "OpenAIEmbeddings",
     "BaseVectorStore",
-    "PostgresVectorStore",
+    "InMemoryVectorStore",
     "VectorSearchResult",
     "get_vector_store",
     "RAGKnowledgeBase",
     "RetrievedEvidence",
     "get_rag_knowledge_base",
+    "set_rag_knowledge_base",
 ]

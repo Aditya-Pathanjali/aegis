@@ -69,6 +69,9 @@ class DocumentChunker:
                     )
                     # Prepare overlap
                     overlap_chars = current_text[-self.chunk_overlap :] if len(current_text) > self.chunk_overlap else ""
+                    if " " in overlap_chars:
+                        # Start the overlap on a whole word, not mid-word.
+                        overlap_chars = overlap_chars.split(" ", 1)[1]
                     current_text = (overlap_chars + "\n\n" + para).strip() if overlap_chars else para
                     current_start = max(0, char_pointer - len(overlap_chars))
                 else:

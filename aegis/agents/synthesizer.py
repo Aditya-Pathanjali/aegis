@@ -11,7 +11,6 @@ from aegis.models.llm_outputs import SynthesizerOutput
 from aegis.models.schemas import (
     AgentExecutionResult,
     AgentRole,
-    CriticEvaluation,
     ExecutiveSummary,
     FinalReport,
     TraceEvent,
@@ -48,10 +47,8 @@ class SynthesizerAgent(BaseAgent):
         query: str,
         specialist_results: Union[List[AgentExecutionResult], Dict[str, AgentExecutionResult]],
         verification_result: VerificationResult,
-        critic_evaluation: Optional[CriticEvaluation] = None,
         trace_events: Optional[List[TraceEvent]] = None,
         retries_count: int = 0,
-        max_retries: int = 2,
     ) -> FinalReport:
         t0 = time.perf_counter()
         traces = trace_events or []
@@ -62,9 +59,16 @@ class SynthesizerAgent(BaseAgent):
             else list(specialist_results)
         )
 
+        verification_skipped = verification_result.status == "skipped"
+
         # Collect supported claims and unverified/contradicted claims
         supported_claims = [c for c in verification_result.claims if c.status == "supported"]
         excluded_claims = [c for c in verification_result.claims if c.status != "supported"]
+        if verification_skipped:
+            # Baseline mode: nothing was checked, so every specialist claim reaches the writer.
+            claim_texts = [f.statement.strip() for r in results_list for f in r.findings if f.statement.strip()]
+        else:
+            claim_texts = [c.claim for c in supported_claims]
 
         # Limitations collection: specialist limitations + excluded claims
         report_limitations: List[str] = []
@@ -74,19 +78,18 @@ class SynthesizerAgent(BaseAgent):
         for c in excluded_claims:
             report_limitations.append(f"Excluded unverified claim: '{c.claim}' ({c.status})")
 
-        if retries_count >= max_retries and (critic_evaluation and not critic_evaluation.quality_pass):
-            report_limitations.append(
-                f"Maximum retry limit reached ({retries_count}/{max_retries}). Report synthesized from best available evidence."
-            )
+        if verification_skipped:
+            report_limitations.append("Verification was turned off for this run: no claim in this report was checked.")
 
-        # Prompt with ONLY verified findings
-        verified_lines = [f"- {c.claim}" for c in supported_claims]
+        # Prompt with ONLY verified findings (or, in baseline mode, all findings)
+        verified_lines = [f"- {c}" for c in claim_texts]
+        heading = "FINDINGS (NOT VERIFIED)" if verification_skipped else "VERIFIED FINDINGS (Status: Supported)"
         prompt = (
             f"Original Engineering Query:\n\"{query}\"\n\n"
-            f"VERIFIED FINDINGS (Status: Supported):\n"
+            f"{heading}:\n"
             + ("\n".join(verified_lines) if verified_lines else "None - all claims were unverified or lacked evidence.")
             + f"\n\nAudit Notes:\n{verification_result.audit_notes}\n\n"
-            "Synthesize these verified findings into the structured SynthesizerOutput schema."
+            "Synthesize these findings into the structured SynthesizerOutput schema."
         )
 
         struct_res = self.llm.structured(
@@ -121,9 +124,10 @@ class SynthesizerAgent(BaseAgent):
         evidence_section = {
             "title": "Empirical Evidence",
             "summary": synth_output.evidence_summary,
-            "verified_claims": [c.claim for c in supported_claims],
+            "verified_claims": [] if verification_skipped else claim_texts,
             "total_claims_audited": len(verification_result.claims),
             "supported_count": len(supported_claims),
+            "verification_skipped": verification_skipped,
         }
 
         data_analysis_section = {
@@ -166,7 +170,6 @@ class SynthesizerAgent(BaseAgent):
             data_analysis_section=data_analysis_section,
             technical_recommendation=technical_recommendation,
             verification_section=verification_result,
-            critic_evaluation=critic_evaluation,
             agent_execution_trace=traces,
             limitations=report_limitations,
             total_execution_time_seconds=total_exec_seconds,

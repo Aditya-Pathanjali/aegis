@@ -18,13 +18,10 @@ from pydantic import BaseModel, Field
 
 
 class AgentRole(str, Enum):
-    PLANNER = "planner"
+    """Roles the planner may assign a subtask to."""
+
     RESEARCH = "research"
     DATA_ANALYST = "data_analyst"
-    CODING = "coding"
-    VERIFICATION = "verification"
-    CRITIC = "critic"
-    SYNTHESIZER = "synthesizer"
 
 
 class PlannedSubtask(BaseModel):
@@ -75,19 +72,6 @@ class JudgeVerdict(BaseModel):
     rationale: str = Field(default="", description="Explanation of verification verdict.")
 
 
-class CriticRubricOutput(BaseModel):
-    """Evaluation scores and feedback produced by CriticAgent."""
-
-    answers_question: float = Field(ge=0.0, le=10.0, description="Score 0-10 for addressing the engineering question.")
-    uses_task_data: float = Field(ge=0.0, le=10.0, description="Score 0-10 for utilizing task data and evidence.")
-    claims_verified: float = Field(ge=0.0, le=10.0, description="Score 0-10 for factual consistency and verification.")
-    limitations_stated: float = Field(ge=0.0, le=10.0, description="Score 0-10 for documenting limitations.")
-    retry_subtask_ids: List[str] = Field(default_factory=list, description="IDs of subtasks requiring targeted retry.")
-    replan: bool = Field(default=False, description="Whether the plan decomposition is fundamentally flawed.")
-    guidance: str = Field(default="", description="Concrete guidance for retry or replan.")
-    issues_found: List[str] = Field(default_factory=list, description="List of flaws or gaps identified.")
-
-
 class SynthesizerOutput(BaseModel):
     """Draft synthesis report produced by SynthesizerAgent."""
 
@@ -106,6 +90,5 @@ ALL_LLM_OUTPUT_SCHEMAS: Tuple[Type[BaseModel], ...] = (
     PlanOutput,
     SpecialistOutput,
     JudgeVerdict,
-    CriticRubricOutput,
     SynthesizerOutput,
 )

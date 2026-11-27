@@ -8,7 +8,6 @@ from typing_extensions import TypedDict
 
 from aegis.models.schemas import (
     AgentExecutionResult,
-    CriticEvaluation,
     ExecutionPlan,
     FinalReport,
     HumanApprovalRequest,
@@ -24,16 +23,19 @@ class AegisState(TypedDict, total=False):
     has_dataset: bool
     dataset_name: Optional[str]
     dataset_content: Optional[str]
+    # Short description of the dataset for prompts (columns, row count); never the rows.
+    dataset_summary: Optional[str]
     require_human_approval: bool
-    max_retries: int
+    # False skips the verifier and passes every claim to the writer (the evaluation baseline).
+    verify_claims: bool
+    # How many times a person asked for re-analysis at the approval step.
     retry_count: int
+    # The person's feedback from the approval step, given to the planner and specialists.
+    human_feedback: Optional[str]
     current_subtask_index: int
     plan: Optional[ExecutionPlan]
     specialist_results: Union[Dict[str, AgentExecutionResult], List[AgentExecutionResult]]
-    pending_retry_subtasks: Optional[List[str]]
-    critic_guidance: Optional[str]
     verification_result: Optional[VerificationResult]
-    critic_evaluation: Optional[CriticEvaluation]
     human_approval: Optional[HumanApprovalRequest]
     final_report: Optional[FinalReport]
     trace_events: List[TraceEvent]

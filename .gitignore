@@ -61,3 +61,6 @@ ehthumbs.db
 # Live test artifacts
 tests/live/_last_run.json
 
+
+# Saved analysis runs
+runs/

@@ -2,13 +2,36 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+import re
+from typing import Any, Dict, List, Optional, Set
 
 from pydantic import BaseModel, Field
 
 from aegis.rag.chunker import DocumentChunker
 from aegis.rag.embeddings import BaseEmbeddings, SentenceTransformerEmbeddings
 from aegis.rag.vector_store import BaseVectorStore, VectorSearchResult, get_vector_store
+
+_WORD = re.compile(r"[a-z0-9_]+")
+_STOPWORDS = {
+    "the", "and", "for", "with", "what", "which", "that", "this", "from", "does", "how",
+    "are", "was", "were", "when", "why", "into", "about", "each", "should", "there",
+}
+
+
+def _words(text: str) -> Set[str]:
+    return {w for w in _WORD.findall(text.lower()) if len(w) >= 3 and w not in _STOPWORDS}
+
+
+def _is_identifier(word: str) -> bool:
+    """Column names and engine symbols such as sensor_11, ps30, t24 or fd001."""
+    return any(ch.isdigit() for ch in word) or "_" in word
+
+
+def lexical_boost(query: str, text: str) -> float:
+    """Extra score for exact word matches. Embeddings blur identifiers like sensor_11 and
+    sensor_12 together, so an exact identifier match counts much more than a shared word."""
+    shared = _words(query) & _words(text)
+    return sum(0.3 if _is_identifier(w) else 0.03 for w in shared)
 
 
 class RetrievedEvidence(BaseModel):
@@ -31,7 +54,11 @@ class RAGKnowledgeBase:
         chunker: Optional[DocumentChunker] = None,
     ):
         self.vector_store = vector_store or get_vector_store()
-        self.embeddings = embeddings or SentenceTransformerEmbeddings()
+        if embeddings is None:
+            from aegis.config import get_settings
+
+            embeddings = SentenceTransformerEmbeddings(model_name=get_settings().embedding_model)
+        self.embeddings = embeddings
         self.chunker = chunker or DocumentChunker()
 
     def index_document(
@@ -62,20 +89,18 @@ class RAGKnowledgeBase:
         min_relevance: float = 0.25,
     ) -> List[RetrievedEvidence]:
         q_emb = self.embeddings.embed_text(query)
+        # A wide candidate pool, so an exact identifier match can lift a chunk that the
+        # embedding alone ranked low; the corpus is small, so this costs nothing.
         raw_results: List[VectorSearchResult] = self.vector_store.search(
             query_embedding=q_emb,
-            top_k=top_k * 2,
+            top_k=max(top_k * 5, 20),
             min_score=min_relevance,
         )
 
-        query_tokens = set(query.lower().split())
         evidence_list: List[RetrievedEvidence] = []
 
         for r in raw_results:
-            # Hybrid lexical boost
-            chunk_tokens = set(r.text.lower().split())
-            overlap = len(query_tokens.intersection(chunk_tokens))
-            hybrid_score = min(1.0, r.score + (0.05 * overlap))
+            hybrid_score = min(1.0, r.score + lexical_boost(query, r.text))
 
             evidence_list.append(
                 RetrievedEvidence(
@@ -101,3 +126,9 @@ def get_rag_knowledge_base() -> RAGKnowledgeBase:
     if _global_kb is None:
         _global_kb = RAGKnowledgeBase()
     return _global_kb
+
+
+def set_rag_knowledge_base(kb: Optional[RAGKnowledgeBase]) -> None:
+    """Replaces the shared knowledge base (None resets it). Used at startup and in tests."""
+    global _global_kb
+    _global_kb = kb

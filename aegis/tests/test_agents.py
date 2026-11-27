@@ -1,6 +1,5 @@
 """Unit tests for individual specialist agents."""
 
-from aegis.agents.critic import CriticAgent
 from aegis.agents.data_analyst import DataAnalystAgent
 from aegis.agents.planner import PlannerAgent
 from aegis.agents.research import ResearchAgent
@@ -9,7 +8,6 @@ from aegis.agents.verification import VerificationAgent
 from aegis.models.schemas import (
     AgentExecutionResult,
     AgentRole,
-    CriticEvaluation,
     ExecutionPlan,
     Finding,
     SpecialistOutput,
@@ -111,22 +109,11 @@ def test_verification_agent():
     assert v_res.claims == []
 
 
-def test_critic_agent():
-    from aegis.agents.critic import CriticRubricOutput
+def test_verification_agent_supports_cited_numeric_claim():
     from aegis.agents.verification import JudgeVerdict
     from aegis.models.schemas import EvidenceRef, ToolCallRecord
 
-    rubric = CriticRubricOutput(
-        answers_question=8.0,
-        uses_task_data=8.0,
-        claims_verified=8.0,
-        limitations_stated=8.0,
-        retry_subtask_ids=[],
-        replan=False,
-        guidance="Well substantiated analysis.",
-    )
     judge_pass = JudgeVerdict(verdict="supported", quote_span="12.5", rationale="Matches SQL")
-    critic = CriticAgent(llm_provider=FakeLLM(responses=[rubric]))
     verifier = VerificationAgent(llm_provider=FakeLLM(responses=[judge_pass]))
     call_id = "call-analyst-1"
     tool_rec = ToolCallRecord(
@@ -150,10 +137,8 @@ def test_critic_agent():
     )
     v_res = verifier.execute(specialist_results=[res], original_query="Analyze")
     assert v_res.metrics.quality_pass is True
-    eval_res = critic.execute(specialist_results=[res], verification_result=v_res)
-    assert eval_res.quality_pass is True
-    assert eval_res.score == 8.0
-    assert eval_res.guidance == "Well substantiated analysis."
+    assert v_res.claims[0].status == "supported"
+    assert v_res.claims[0].evidence_sources == [call_id]
 
 
 def test_synthesizer_agent():
@@ -176,11 +161,6 @@ def test_synthesizer_agent():
             metrics=VerificationMetrics(quality_pass=True),
             unsupported_claims=[],
         ),
-        critic_evaluation=CriticEvaluation(
-            quality_pass=True,
-            score=8.0,
-            guidance="Approved",
-        ),
         trace_events=[],
     )
     assert report.executive_summary.final_finding == "Telemetry and research confirm operational integrity."
@@ -188,3 +168,30 @@ def test_synthesizer_agent():
     assert len(report.executive_summary.actionable_recommendations) == 1
     assert report.executive_summary.overall_confidence is None
     assert report.executive_summary.business_impact == ""
+
+
+def test_synthesizer_uses_unchecked_findings_when_verification_is_skipped():
+    from aegis.models.schemas import SynthesizerOutput
+
+    draft = SynthesizerOutput(title="Baseline", final_finding="Engine 3 needs inspection.")
+    fake = FakeLLM(responses=[draft])
+    synthesizer = SynthesizerAgent(llm_provider=fake)
+    result = AgentExecutionResult(
+        subtask_id="st",
+        agent_role=AgentRole.DATA_ANALYST,
+        output_summary="Analysis",
+        findings=[Finding(statement="Engine 3 has the highest sensor_11 reading.", evidence=[])],
+    )
+    report = synthesizer.execute(
+        task_id="t-skip",
+        query="Which engine first?",
+        specialist_results=[result],
+        verification_result=VerificationResult(status="skipped"),
+        trace_events=[],
+    )
+    prompt = fake.calls[0]["messages"][0].content[0].text
+    assert "FINDINGS (NOT VERIFIED)" in prompt
+    assert "Engine 3 has the highest sensor_11 reading." in prompt
+    assert report.evidence_section["verification_skipped"] is True
+    assert report.evidence_section["verified_claims"] == []
+    assert any("Verification was turned off" in lim for lim in report.limitations)

@@ -1,3 +1,3 @@
-"""Aegis Multi-Agent AI Engineering & Research Orchestrator."""
+"""Aegis: a maintenance analyst agent that checks its own claims against the data."""
 
-__version__ = "1.0.0"
+__version__ = "0.2.0"

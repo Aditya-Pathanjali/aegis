@@ -10,7 +10,6 @@ from pydantic import BaseModel, Field, model_validator
 
 from aegis.llm.types import Usage
 from aegis.models.llm_outputs import (
-    CriticRubricOutput,
     EvidenceRef,
     Finding,
     JudgeVerdict,
@@ -25,9 +24,7 @@ class AgentRole(str, Enum):
     PLANNER = "planner"
     RESEARCH = "research"
     DATA_ANALYST = "data_analyst"
-    CODING = "coding"
     VERIFICATION = "verification"
-    CRITIC = "critic"
     SYNTHESIZER = "synthesizer"
 
 
@@ -37,7 +34,6 @@ class TaskStatus(str, Enum):
     PLANNING = "planning"
     EXECUTING = "executing"
     VERIFYING = "verifying"
-    CRITIQUING = "critiquing"
     RETRYING = "retrying"
     SYNTHESIZING = "synthesizing"
     WAITING_APPROVAL = "waiting_approval"
@@ -165,24 +161,6 @@ class VerificationResult(BaseModel):
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
-class CriticEvaluation(BaseModel):
-    quality_pass: bool = True
-    score: Optional[float] = Field(default=None, ge=0.0, le=10.0)
-    rubric_scores: Dict[str, float] = Field(default_factory=dict)
-    retry_subtask_ids: List[str] = Field(default_factory=list)
-    replan: bool = False
-    guidance: str = ""
-    issues_found: List[str] = Field(default_factory=list)
-    missing_evidence: List[str] = Field(default_factory=list)
-    weak_reasoning: List[str] = Field(default_factory=list)
-    contradictions: List[str] = Field(default_factory=list)
-    critique_summary: str = ""
-    retry_recommendations: Optional[str] = None
-    target_subtask_for_retry: Optional[str] = None
-    usage: Optional[Usage] = None
-    metadata: Dict[str, Any] = Field(default_factory=dict)
-
-
 class ExecutiveSummary(BaseModel):
     final_finding: str
     key_conclusions: List[str] = Field(default_factory=list)
@@ -198,7 +176,7 @@ class TraceEvent(BaseModel):
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     task_id: str
     agent_role: Optional[AgentRole] = None
-    event_type: str  # task_start, agent_start, tool_call, agent_finish, verify, critic, retry, human_gate, complete, error
+    event_type: str  # task_start, agent_start, tool_call, agent_finish, verify, human_gate, human_gate_resume, complete, error, cancelled
     message: str
     details: Dict[str, Any] = Field(default_factory=dict)
     duration_ms: float = 0.0
@@ -240,7 +218,6 @@ class FinalReport(BaseModel):
     data_analysis_section: Dict[str, Any] = Field(default_factory=dict)
     technical_recommendation: Dict[str, Any] = Field(default_factory=dict)
     verification_section: VerificationResult
-    critic_evaluation: Optional[CriticEvaluation] = None
     agent_execution_trace: List[TraceEvent] = Field(default_factory=list)
     limitations: List[str] = Field(default_factory=list)
     total_execution_time_seconds: float = 0.0
@@ -268,7 +245,6 @@ class TaskSubmission(BaseModel):
     dataset_name: Optional[str] = None
     dataset_content: Optional[str] = None  # CSV or JSON raw string
     require_human_approval: bool = False
-    max_retries: int = 2
 
 
 class TaskResponse(BaseModel):
@@ -287,8 +263,6 @@ __all__ = [
     "AgentRole",
     "ApprovalAction",
     "ClaimVerification",
-    "CriticEvaluation",
-    "CriticRubricOutput",
     "EvidenceRef",
     "ExecutionPlan",
     "ExecutiveSummary",

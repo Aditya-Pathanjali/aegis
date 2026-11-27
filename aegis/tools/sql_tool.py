@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 import time
 from typing import TYPE_CHECKING, Any, Dict, Optional
@@ -22,6 +23,9 @@ ALLOWED_SQLITE_ACTIONS = {
 }
 
 
+MAX_ROWS = 500
+
+
 def _readonly_authorizer(action: int, arg1: Any, arg2: Any, dbname: Any, source: Any) -> int:
     """Enforces strictly read-only SELECT operations; denies DDL and DML writes."""
     if action in ALLOWED_SQLITE_ACTIONS:
@@ -35,7 +39,8 @@ class SQLQueryTool(BaseTool):
     name = "sql_query"
     description = (
         "Executes analytical read-only SQL queries (SELECT, aggregations, GROUP BY, window functions) "
-        "against the 'dataset' table in an isolated in-memory SQLite database."
+        "against the 'dataset' table in an isolated in-memory SQLite database. "
+        "Large results are cut short (see 'truncated'), so aggregate in SQL instead of selecting raw rows."
     )
     parameters = {
         "type": "object",
@@ -74,7 +79,7 @@ class SQLQueryTool(BaseTool):
             raise ValueError("No SQL query provided to execute.")
 
         settings = get_settings()
-        timeout = self.timeout_seconds if self.timeout_seconds is not None else settings.sandbox_timeout
+        timeout = self.timeout_seconds if self.timeout_seconds is not None else settings.sql_timeout_s
         deadline = time.monotonic() + timeout
 
         def _progress_handler() -> int:
@@ -87,7 +92,7 @@ class SQLQueryTool(BaseTool):
             cursor = self.conn.cursor()
             cursor.execute(sql_cmd)
             columns = [desc[0] for desc in cursor.description] if cursor.description else []
-            rows = cursor.fetchmany(500)  # Capped at max 500 rows as required
+            rows = cursor.fetchmany(MAX_ROWS + 1)
         except sqlite3.OperationalError as e:
             if time.monotonic() > deadline or "interrupted" in str(e).lower():
                 raise TimeoutError(f"SQL execution timed out after {timeout} seconds limit.") from e
@@ -95,9 +100,25 @@ class SQLQueryTool(BaseTool):
         finally:
             self.conn.set_progress_handler(None, 0)
 
+        more_rows_exist = len(rows) > MAX_ROWS
+        rows = [list(r) for r in rows[:MAX_ROWS]]
+
+        # Keep the result small enough to send back to the model whole: the verifier checks
+        # claims against exactly this output, so it must be what the agent actually saw.
+        budget = settings.tool_output_limit
+        kept: list[list[Any]] = []
+        size = len(json.dumps({"columns": columns, "query": sql_cmd}, default=str)) + 100
+        for row in rows:
+            row_size = len(json.dumps(row, default=str)) + 1
+            if size + row_size > budget:
+                break
+            kept.append(row)
+            size += row_size
+
         return {
             "columns": columns,
-            "row_count": len(rows),
-            "rows": rows,
+            "row_count": len(kept),
+            "rows": kept,
+            "truncated": more_rows_exist or len(kept) < len(rows),
             "query": sql_cmd,
         }

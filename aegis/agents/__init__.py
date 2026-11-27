@@ -1,7 +1,6 @@
 """Aegis Agents package."""
 
 from aegis.agents.base import BaseAgent
-from aegis.agents.critic import CriticAgent
 from aegis.agents.data_analyst import DataAnalystAgent
 from aegis.agents.planner import PlannerAgent
 from aegis.agents.research import ResearchAgent
@@ -14,6 +13,5 @@ __all__ = [
     "ResearchAgent",
     "DataAnalystAgent",
     "VerificationAgent",
-    "CriticAgent",
     "SynthesizerAgent",
 ]

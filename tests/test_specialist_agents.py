@@ -322,7 +322,7 @@ def test_two_different_questions_produce_different_plans():
                 id="st-stat",
                 description="Calculate sensor mean and variance trends",
                 assigned_agent=AgentRole.DATA_ANALYST,
-                required_tools=["sql_query", "python_exec"],
+                required_tools=["sql_query"],
             ),
             SubTask(
                 id="st-lit",

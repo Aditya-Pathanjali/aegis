@@ -7,7 +7,6 @@ from typing import Any, List
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
 from aegis.models.llm_outputs import (
-    CriticRubricOutput,
     EvidenceRef,
     Finding,
     JudgeVerdict,
@@ -21,7 +20,6 @@ from aegis.models.schemas import (
     AgentRole,
     ApprovalAction,
     ClaimVerification,
-    CriticEvaluation,
     ExecutionPlan,
     ExecutiveSummary,
     FinalReport,
@@ -44,7 +42,6 @@ AEGIS_MSGPACK_MODELS: List[Any] = [
     ClaimVerification,
     VerificationMetrics,
     VerificationResult,
-    CriticEvaluation,
     ExecutiveSummary,
     FinalReport,
     HumanApprovalRequest,
@@ -62,7 +59,6 @@ AEGIS_MSGPACK_MODELS: List[Any] = [
     Finding,
     SpecialistOutput,
     JudgeVerdict,
-    CriticRubricOutput,
     SynthesizerOutput,
 ]
 

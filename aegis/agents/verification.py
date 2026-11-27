@@ -135,7 +135,7 @@ class VerificationAgent(BaseAgent):
     def _get_judge_llm(self) -> tuple[LLMProvider, str]:
         """Returns (LLMProvider, model_name) for judge model if configured, else self.llm."""
         cfg = getattr(self.llm, "settings", None) or get_settings()
-        if cfg.judge_model:
+        if cfg.judge_model and cfg.judge_model != getattr(self.llm, "model", None):
             from aegis.llm import get_llm_provider
 
             judge_llm = get_llm_provider(settings=cfg.model_copy(update={"model": cfg.judge_model}))
@@ -197,6 +197,12 @@ class VerificationAgent(BaseAgent):
                     if not number_in_evidence(c_num, evidence_nums):
                         has_numeric_mismatch = True
                         break
+
+                # A separate judge provider is not wrapped by the run's cancel/timeout guard,
+                # so check the guard here before paying for the call.
+                guard = getattr(self.llm, "check", None)
+                if callable(guard):
+                    guard()
 
                 # LLM judge call
                 prompt = (

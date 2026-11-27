@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import json
 import uuid
 from typing import Any, Dict, List, Optional
 
 from aegis.agents.base import BaseAgent
+from aegis.llm.pricing import sum_costs
 from aegis.llm.types import Message, StructuredResult, TextBlock, Usage
 from aegis.models.llm_outputs import PlanOutput
 from aegis.models.schemas import AgentRole, ExecutionPlan, SubTask
@@ -129,13 +131,15 @@ class PlannerAgent(BaseAgent):
         "2. Roles are strictly limited to 'research' and 'data_analyst'.\n"
         "3. Do not assign 'data_analyst' if no dataset is provided.\n"
         "4. Assign only permitted tools: research -> ['rag_search']; "
-        "data_analyst -> ['describe_dataset', 'sql_query', 'python_exec'].\n"
-        "5. Ensure dependencies are strictly acyclic and refer only to valid subtask IDs."
+        "data_analyst -> ['describe_dataset', 'sql_query'].\n"
+        "5. Ensure dependencies are strictly acyclic and refer only to valid subtask IDs.\n"
+        "6. Keep the plan small: use the fewest subtasks that fully answer the question."
     )
 
     def __init__(self, llm_provider=None, tool_registry=None):
         super().__init__(role=AgentRole.PLANNER, llm_provider=llm_provider, tool_registry=tool_registry)
         self.last_structured_result: Optional[StructuredResult] = None
+        self.last_call_count: int = 0
 
     def _build_execution_plan(self, output_val: Any, query: str) -> ExecutionPlan:
         """Converts an LLM-facing PlanOutput into a runtime ExecutionPlan, or passes through ExecutionPlan."""
@@ -170,7 +174,7 @@ class PlannerAgent(BaseAgent):
         query: str,
         has_dataset: bool = False,
         dataset_info: Optional[Dict[str, Any]] = None,
-        critic_feedback: Optional[str] = None,
+        feedback: Optional[str] = None,
     ) -> ExecutionPlan:
         """Decomposes request into a validated, dependency-ordered ExecutionPlan with repair."""
         prompt = (
@@ -178,8 +182,11 @@ class PlannerAgent(BaseAgent):
             f"Dataset Available: {'Yes' if has_dataset else 'No'}\n"
             f"Dataset Context: {dataset_info or 'None'}\n"
         )
-        if critic_feedback:
-            prompt += f"\nCRITIC RE-PLANNING FEEDBACK:\n\"{critic_feedback}\"\nRefine the plan to address these specific gaps."
+        if feedback:
+            prompt += (
+                f"\nREVIEWER FEEDBACK ON THE PREVIOUS REPORT:\n\"{feedback}\"\n"
+                "Plan the analysis so the new report addresses this feedback."
+            )
 
         msg = Message(role="user", content=[TextBlock(text=prompt)])
 
@@ -190,6 +197,7 @@ class PlannerAgent(BaseAgent):
             system=self.SYSTEM_PROMPT,
         )
         self.last_structured_result = result
+        self.last_call_count = 1
         plan: ExecutionPlan = self._build_execution_plan(result.value, query)
 
         reg = self.tool_registry or get_tool_registry()
@@ -202,9 +210,25 @@ class PlannerAgent(BaseAgent):
                 + "\n".join(f"- {e}" for e in errors)
                 + "\nPlease correct these errors and regenerate a valid PlanOutput conforming strictly to all rules."
             )
+            previous_plan = json.dumps(
+                {
+                    "objective": plan.objective,
+                    "subtasks": [
+                        {
+                            "id": st.id,
+                            "description": st.description,
+                            "role": st.role.value,
+                            "tools": list(st.tools),
+                            "depends_on": list(st.depends_on),
+                        }
+                        for st in plan.subtasks
+                    ],
+                },
+                indent=2,
+            )
             repair_messages = [
                 msg,
-                Message(role="assistant", content=[TextBlock(text=f"Generated plan: {plan.objective}")]),
+                Message(role="assistant", content=[TextBlock(text=f"Generated plan:\n{previous_plan}")]),
                 Message(role="user", content=[TextBlock(text=repair_text)]),
             ]
 
@@ -218,8 +242,15 @@ class PlannerAgent(BaseAgent):
             if self.last_structured_result and repair_result:
                 total_in = self.last_structured_result.usage.input_tokens + repair_result.usage.input_tokens
                 total_out = self.last_structured_result.usage.output_tokens + repair_result.usage.output_tokens
-                repair_result.usage = Usage(input_tokens=total_in, output_tokens=total_out)
+                total_cost = sum_costs([self.last_structured_result.cost_usd, repair_result.cost_usd])
+                repair_result = repair_result.model_copy(
+                    update={
+                        "usage": Usage(input_tokens=total_in, output_tokens=total_out),
+                        "cost_usd": total_cost,
+                    }
+                )
             self.last_structured_result = repair_result
+            self.last_call_count = 2
 
             plan = self._build_execution_plan(repair_result.value, query)
 
