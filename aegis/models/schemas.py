@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from enum import Enum
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AliasChoices, BaseModel, Field, model_validator
 
 from aegis.llm.types import Usage
 from aegis.models.llm_outputs import (
@@ -185,7 +185,8 @@ class TraceEvent(BaseModel):
     input_tokens: int = 0
     output_tokens: int = 0
     call_count: int = 0
-    cost_usd: Optional[float] = Field(default=None, alias="estimated_cost_usd")
+    # Read from either name; always written as "cost_usd", so the API and the live stream match.
+    cost_usd: Optional[float] = Field(default=None, validation_alias=AliasChoices("cost_usd", "estimated_cost_usd"))
     model: Optional[str] = None
 
     @model_validator(mode="before")
@@ -210,6 +211,19 @@ class TraceEvent(BaseModel):
         return self.cost_usd
 
 
+class ReportCitations(BaseModel):
+    """Which claims each statement of the report rests on.
+
+    Indexes are 0-based into verification_section.claims (refers_to "claims"), or into the run's
+    findings when verification was turned off (refers_to "findings").
+    """
+
+    refers_to: Literal["claims", "findings"] = "claims"
+    final_finding: List[int] = Field(default_factory=list)
+    key_conclusions: List[List[int]] = Field(default_factory=list)
+    actionable_recommendations: List[List[int]] = Field(default_factory=list)
+
+
 class FinalReport(BaseModel):
     task_id: str
     title: str
@@ -218,6 +232,7 @@ class FinalReport(BaseModel):
     data_analysis_section: Dict[str, Any] = Field(default_factory=dict)
     technical_recommendation: Dict[str, Any] = Field(default_factory=dict)
     verification_section: VerificationResult
+    citations: Optional[ReportCitations] = None
     agent_execution_trace: List[TraceEvent] = Field(default_factory=list)
     limitations: List[str] = Field(default_factory=list)
     total_execution_time_seconds: float = 0.0
@@ -272,6 +287,7 @@ __all__ = [
     "JudgeVerdict",
     "PlanOutput",
     "PlannedSubtask",
+    "ReportCitations",
     "SpecialistOutput",
     "SubTask",
     "Subtask",

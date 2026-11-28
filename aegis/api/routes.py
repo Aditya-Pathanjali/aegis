@@ -19,6 +19,7 @@ from aegis.api.schemas import (
     RunCreateRequest,
     RunDetail,
     RunSummary,
+    SeriesResponse,
 )
 from aegis.config import get_settings
 from aegis.rag.retriever import get_rag_knowledge_base
@@ -28,6 +29,8 @@ from aegis.services.datasets import (
     load_csv_bytes,
     load_sample_dataset,
     unit_overview,
+    unit_series,
+    varying_columns,
 )
 from aegis.services.runs import (
     RUN_ID_PATTERN,
@@ -91,7 +94,24 @@ def sample_dataset() -> DatasetResponse:
     if sample is None:
         raise HTTPException(status_code=404, detail="No sample dataset is installed.")
     preview = json.loads(sample.frame.head(5).to_json(orient="records"))
-    return DatasetResponse(**sample.info(), preview=preview, units=unit_overview(sample))
+    return DatasetResponse(
+        **sample.info(), preview=preview, units=unit_overview(sample), varying_columns=varying_columns(sample)
+    )
+
+
+@router.get("/dataset/series", response_model=SeriesResponse)
+def sample_dataset_series(column: str = "sensor_11", points: int = 40) -> SeriesResponse:
+    """Each engine's smoothed history of one column, for charts. Computed from the data, not by a model."""
+    sample = load_sample_dataset()
+    if sample is None:
+        raise HTTPException(status_code=404, detail="No sample dataset is installed.")
+    try:
+        series = unit_series(sample, column, points=max(5, min(points, 200)))
+    except DatasetError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    if series is None:
+        raise HTTPException(status_code=422, detail="This dataset has no unit_number and time_cycles columns.")
+    return SeriesResponse(**series)
 
 
 @router.get("/documents", response_model=List[DocumentInfo])

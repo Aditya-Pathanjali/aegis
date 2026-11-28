@@ -13,6 +13,7 @@ from aegis.models.schemas import (
     AgentRole,
     ExecutiveSummary,
     FinalReport,
+    ReportCitations,
     TraceEvent,
     VerificationResult,
 )
@@ -35,7 +36,10 @@ class SynthesizerAgent(BaseAgent):
         "1. Base findings and conclusions STRICTLY and EXCLUSIVELY on the provided VERIFIED findings.\n"
         "2. Do NOT invent, assume, or hallucinate findings that were excluded or marked unverified.\n"
         "3. Provide realistic, tailored engineering recommendations based only on the factual evidence.\n"
-        "4. Summarize both literature evidence and data analysis findings clearly."
+        "4. Summarize both literature evidence and data analysis findings clearly.\n"
+        "5. Cite: for the final finding, each conclusion and each recommendation, give the numbers of "
+        "the listed findings it rests on. Use only those numbers. Do not make a statement that no "
+        "listed finding supports."
     )
 
     def __init__(self, llm_provider: Optional[LLMProvider] = None, tool_registry: Optional[ToolRegistry] = None):
@@ -81,8 +85,8 @@ class SynthesizerAgent(BaseAgent):
         if verification_skipped:
             report_limitations.append("Verification was turned off for this run: no claim in this report was checked.")
 
-        # Prompt with ONLY verified findings (or, in baseline mode, all findings)
-        verified_lines = [f"- {c}" for c in claim_texts]
+        # Prompt with ONLY verified findings (or, in baseline mode, all findings), numbered for citing
+        verified_lines = [f"[{n}] {c}" for n, c in enumerate(claim_texts, start=1)]
         heading = "FINDINGS (NOT VERIFIED)" if verification_skipped else "VERIFIED FINDINGS (Status: Supported)"
         prompt = (
             f"Original Engineering Query:\n\"{query}\"\n\n"
@@ -115,10 +119,30 @@ class SynthesizerAgent(BaseAgent):
 
         exec_summary = ExecutiveSummary(
             final_finding=synth_output.final_finding,
-            key_conclusions=synth_output.key_conclusions,
+            key_conclusions=[s.text for s in synth_output.key_conclusions],
             overall_confidence=None,  # Rule: remove overall_confidence
             business_impact="",  # Rule: remove business_impact
-            actionable_recommendations=synth_output.actionable_recommendations,
+            actionable_recommendations=[s.text for s in synth_output.actionable_recommendations],
+        )
+
+        # Map the writer's 1-based numbers back to claim indexes; numbers it was not given are dropped.
+        if verification_skipped:
+            targets = list(range(len(claim_texts)))
+        else:
+            targets = [i for i, c in enumerate(verification_result.claims) if c.status == "supported"]
+
+        def resolve(numbers: List[int]) -> List[int]:
+            out: List[int] = []
+            for n in numbers:
+                if isinstance(n, int) and 1 <= n <= len(targets) and targets[n - 1] not in out:
+                    out.append(targets[n - 1])
+            return out
+
+        citations = ReportCitations(
+            refers_to="findings" if verification_skipped else "claims",
+            final_finding=resolve(synth_output.final_finding_claims),
+            key_conclusions=[resolve(s.claims) for s in synth_output.key_conclusions],
+            actionable_recommendations=[resolve(s.claims) for s in synth_output.actionable_recommendations],
         )
 
         evidence_section = {
@@ -170,6 +194,7 @@ class SynthesizerAgent(BaseAgent):
             data_analysis_section=data_analysis_section,
             technical_recommendation=technical_recommendation,
             verification_section=verification_result,
+            citations=citations,
             agent_execution_trace=traces,
             limitations=report_limitations,
             total_execution_time_seconds=total_exec_seconds,

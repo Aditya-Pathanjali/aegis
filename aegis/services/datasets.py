@@ -126,6 +126,54 @@ def load_sample_dataset(settings: Optional[Settings] = None) -> Optional[Dataset
     return _load_sample_cached(str(path.resolve()), path.stat().st_mtime)
 
 
+def varying_columns(dataset: Dataset, exclude: tuple = ("unit_number", "time_cycles")) -> List[str]:
+    """Numeric columns that actually change; constant columns carry no information."""
+    df = dataset.frame
+    out: List[str] = []
+    for col in df.columns:
+        if col in exclude or not pd.api.types.is_numeric_dtype(df[col]):
+            continue
+        if float(df[col].std(ddof=0) or 0.0) > 1e-3:
+            out.append(str(col))
+    return out
+
+
+def unit_series(dataset: Dataset, column: str, points: int = 40, window: int = 9) -> Optional[Dict[str, Any]]:
+    """Each unit's history of one column, smoothed and thinned for a small chart.
+
+    `trend` is the mean of the last k readings minus the mean of the first k, with
+    k = min(15, a third of the history). Returns None unless the data has unit_number and
+    time_cycles columns. Raises DatasetError for a column that is missing or not numeric.
+    """
+    df = dataset.frame
+    if "unit_number" not in df.columns or "time_cycles" not in df.columns:
+        return None
+    if column not in df.columns or not pd.api.types.is_numeric_dtype(df[column]):
+        raise DatasetError(f"'{column}' is not a numeric column of this dataset.")
+    units: List[Dict[str, Any]] = []
+    lo, hi = float("inf"), float("-inf")
+    for unit, group in df.groupby("unit_number"):
+        group = group.sort_values("time_cycles")
+        raw = group[column].astype(float).to_numpy()
+        smooth = group[column].astype(float).rolling(window, min_periods=1, center=True).mean().to_numpy()
+        cycles = group["time_cycles"].to_numpy()
+        n = len(cycles)
+        m = min(points, n)
+        idx = sorted({round(i * (n - 1) / max(m - 1, 1)) for i in range(m)})  # always keeps first and last
+        k = max(1, min(15, n // 3))
+        lo, hi = min(lo, float(smooth.min())), max(hi, float(smooth.max()))
+        units.append(
+            {
+                "unit_number": int(unit),
+                "last_cycle": int(cycles[-1]),
+                "latest": round(float(raw[-1]), 6),
+                "trend": round(float(raw[-k:].mean() - raw[:k].mean()), 6),
+                "points": [[int(cycles[i]), round(float(smooth[i]), 6)] for i in idx],
+            }
+        )
+    return {"column": column, "min": round(lo, 6), "max": round(hi, 6), "window": window, "units": units}
+
+
 def unit_overview(dataset: Dataset, max_units: int = 200) -> Optional[List[Dict[str, Any]]]:
     """Per-unit row counts and last cycle for fleet-style data (unit_number + time_cycles)."""
     df = dataset.frame

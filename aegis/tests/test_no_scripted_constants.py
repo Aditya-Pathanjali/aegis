@@ -185,3 +185,26 @@ def test_graph_outputs_strictly_derived_from_input_and_fake_llm():
     for r_json in [report_1_json, report_2_json]:
         for pattern in DOMAIN_TRIPWIRE_PATTERNS:
             assert pattern.lower() not in r_json.lower()
+
+
+def test_web_app_has_no_scripted_figures():
+    """The old frontend shipped invented benchmark numbers. The web app's source must not."""
+    web_src = Path(__file__).resolve().parents[2] / "web" / "src"
+    if not web_src.is_dir():
+        return
+    banned = FORBIDDEN_PATTERNS + [
+        "hallucination " + "reduction",
+        "95" + ".8%",
+        "90" + ".8%",
+        "SCA" + "DA",
+        "Slur" + "ry",
+    ]
+    violations = []
+    for path in web_src.rglob("*"):
+        if path.suffix not in {".ts", ".tsx", ".css", ".html"} or path.name.endswith(".d.ts"):
+            continue
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        for pattern in banned:
+            if pattern.lower() in text.lower():
+                violations.append(f"{path.relative_to(web_src)} contains '{pattern}'")
+    assert not violations, "Scripted figures found in the web app:\n" + "\n".join(violations)

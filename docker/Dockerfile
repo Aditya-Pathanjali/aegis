@@ -1,4 +1,12 @@
-# One image runs the whole app: API, agents and (once built) the web UI.
+# Stage 1: build the web interface.
+FROM node:24-slim AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+RUN npm run build
+
+# Stage 2: the app. One image runs the API, the agents and the built web interface.
 FROM python:3.12-slim
 
 COPY --from=ghcr.io/astral-sh/uv:0.12.3 /uv /usr/local/bin/uv
@@ -21,6 +29,8 @@ RUN uv sync --frozen --no-dev
 
 # Bake the embedding model into the image so startup needs no download.
 RUN python -c "from sentence_transformers import SentenceTransformer; SentenceTransformer('all-MiniLM-L6-v2')"
+
+COPY --from=web /web/dist ./web/dist
 
 RUN useradd --create-home --uid 1000 aegis && mkdir -p /app/runs && chown -R aegis /app/runs /app/.cache
 USER aegis

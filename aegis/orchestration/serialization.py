@@ -7,6 +7,7 @@ from typing import Any, List
 from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 
 from aegis.models.llm_outputs import (
+    CitedStatement,
     EvidenceRef,
     Finding,
     JudgeVerdict,
@@ -24,6 +25,7 @@ from aegis.models.schemas import (
     ExecutiveSummary,
     FinalReport,
     HumanApprovalRequest,
+    ReportCitations,
     SubTask,
     TaskResponse,
     TaskStatus,
@@ -44,6 +46,7 @@ AEGIS_MSGPACK_MODELS: List[Any] = [
     VerificationResult,
     ExecutiveSummary,
     FinalReport,
+    ReportCitations,
     HumanApprovalRequest,
     TraceEvent,
     TaskSubmission,
@@ -53,6 +56,7 @@ AEGIS_MSGPACK_MODELS: List[Any] = [
     AgentRole,
     ApprovalAction,
     # LLM outputs
+    CitedStatement,
     PlannedSubtask,
     PlanOutput,
     EvidenceRef,

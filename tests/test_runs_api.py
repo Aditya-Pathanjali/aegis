@@ -98,7 +98,7 @@ def test_full_run_returns_report_evidence_and_totals(client_with):
     run = _wait(client, run_id, {"completed"})
 
     assert run["report"]["title"] == "Inspection priority"
-    assert "agent_execution_trace" not in run["report"]
+    assert run["report"]["agent_execution_trace"] == []  # the trace is sent once, in "events"
     assert run["dataset"]["name"] == "fleet.csv" and run["dataset"]["is_sample"] is True
     claim = run["verification"]["claims"][0]
     assert claim["status"] == "supported"
@@ -229,7 +229,8 @@ def test_bad_requests(client_with):
     assert client.post("/api/runs", content=b"not json", headers={"content-type": "application/json"}).status_code == 400
     bad_csv = client.post("/api/runs", data={"query": "Which engine?"}, files={"file": ("e.csv", b"", "text/csv")})
     assert bad_csv.status_code == 422
-    assert client.get("/api/runs/../../etc").status_code == 404
+    assert client.get("/api/runs/..%2F..%2Fetc").status_code == 404
+    assert client.get("/api/runs/run-1;rm").status_code == 404
     assert client.get("/api/runs/run-000000000000").status_code == 404
     assert client.post("/api/runs/run-000000000000/decision", json={"action": "approve"}).status_code == 404
     assert client.post("/api/runs/run-000000000000/decision", json={"action": "maybe"}).status_code == 422
@@ -275,3 +276,16 @@ def test_guard_stops_calls_after_cancel_or_deadline():
         late.structured(messages=[], schema=SpecialistOutput)
     assert inner.calls == []
     assert guarded.model == "fake-model"  # other attributes pass through
+
+
+def test_dataset_series_and_varying_columns(client_with):
+    client = client_with([])
+    ds = client.get("/api/dataset").json()
+    assert ds["varying_columns"] == ["sensor_11"]
+    series = client.get("/api/dataset/series", params={"column": "sensor_11", "points": 5}).json()
+    assert series["column"] == "sensor_11"
+    by_unit = {u["unit_number"]: u for u in series["units"]}
+    assert by_unit[2]["last_cycle"] == 2 and by_unit[2]["latest"] == 48.3
+    assert by_unit[2]["trend"] == pytest.approx(0.4)  # 48.3 - 47.9
+    assert [p[0] for p in by_unit[1]["points"]] == [1, 2]
+    assert client.get("/api/dataset/series", params={"column": "nope"}).status_code == 422

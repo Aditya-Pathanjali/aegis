@@ -216,3 +216,38 @@ def test_planner_prompt_keeps_research_to_document_lookups():
     prompt = PlannerAgent.SYSTEM_PROMPT
     assert "Never give 'research' a subtask to summarise" in prompt
     assert "writer does that automatically" in prompt
+
+
+def test_synthesizer_maps_citations_to_verified_claim_indexes():
+    from aegis.models.llm_outputs import CitedStatement
+    from aegis.models.schemas import ClaimVerification, SynthesizerOutput
+
+    claims = [
+        ClaimVerification(claim="Engine 20 has the highest Ps30.", status="supported"),
+        ClaimVerification(claim="Engine 3 is fine.", status="unsupported"),
+        ClaimVerification(claim="Trends beat single readings.", status="supported"),
+    ]
+    draft = SynthesizerOutput(
+        title="T",
+        final_finding="Inspect engine 20 first.",
+        final_finding_claims=[1, 1, 9],  # duplicate and out-of-range numbers are dropped
+        key_conclusions=["A plain conclusion"],
+        actionable_recommendations=[CitedStatement(text="Inspect 20", claims=[1]), CitedStatement(text="Use trends", claims=[2, 0])],
+    )
+    fake = FakeLLM(responses=[draft])
+    report = SynthesizerAgent(llm_provider=fake).execute(
+        task_id="t", query="q", specialist_results=[],
+        verification_result=VerificationResult(status="needs_revision", claims=claims), trace_events=[],
+    )
+    prompt = fake.calls[0]["messages"][0].content[0].text
+    assert "[1] Engine 20 has the highest Ps30." in prompt and "[2] Trends beat single readings." in prompt
+    assert "Engine 3 is fine." not in prompt.split("Audit Notes")[0]
+    # Numbers 1 and 2 are the 1st and 2nd verified claims: indexes 0 and 2 in the claim list.
+    assert report.citations.model_dump() == {
+        "refers_to": "claims",
+        "final_finding": [0],
+        "key_conclusions": [[]],
+        "actionable_recommendations": [[0], [2]],
+    }
+    assert report.executive_summary.actionable_recommendations == ["Inspect 20", "Use trends"]
+    assert report.executive_summary.key_conclusions == ["A plain conclusion"]

@@ -14,7 +14,7 @@ from __future__ import annotations
 from enum import Enum
 from typing import List, Literal, Tuple, Type
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class AgentRole(str, Enum):
@@ -72,18 +72,40 @@ class JudgeVerdict(BaseModel):
     rationale: str = Field(default="", description="Explanation of verification verdict.")
 
 
+class CitedStatement(BaseModel):
+    """One statement in the report and the numbered claims it rests on."""
+
+    text: str
+    claims: List[int] = Field(
+        default_factory=list,
+        description="Numbers of the listed claims this statement rests on, for example [1, 3].",
+    )
+
+
 class SynthesizerOutput(BaseModel):
     """Draft synthesis report produced by SynthesizerAgent."""
 
     title: str
     final_finding: str
-    key_conclusions: List[str] = Field(default_factory=list)
-    actionable_recommendations: List[str] = Field(default_factory=list)
+    final_finding_claims: List[int] = Field(
+        default_factory=list,
+        description="Numbers of the listed claims the final finding rests on, for example [1, 2].",
+    )
+    key_conclusions: List[CitedStatement] = Field(default_factory=list)
+    actionable_recommendations: List[CitedStatement] = Field(default_factory=list)
     evidence_summary: str = ""
     data_analysis_summary: str = ""
     recommended_action: str = ""
     urgency: str = "medium"
     operational_steps: List[str] = Field(default_factory=list)
+
+    @field_validator("key_conclusions", "actionable_recommendations", mode="before")
+    @classmethod
+    def _accept_plain_strings(cls, value: object) -> object:
+        """A bare string is a statement with no citations."""
+        if isinstance(value, list):
+            return [{"text": item} if isinstance(item, str) else item for item in value]
+        return value
 
 
 ALL_LLM_OUTPUT_SCHEMAS: Tuple[Type[BaseModel], ...] = (
