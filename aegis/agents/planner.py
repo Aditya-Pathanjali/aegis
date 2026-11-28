@@ -133,7 +133,12 @@ class PlannerAgent(BaseAgent):
         "4. Assign only permitted tools: research -> ['rag_search']; "
         "data_analyst -> ['describe_dataset', 'sql_query'].\n"
         "5. Ensure dependencies are strictly acyclic and refer only to valid subtask IDs.\n"
-        "6. Keep the plan small: use the fewest subtasks that fully answer the question."
+        "6. Keep the plan small: use the fewest subtasks that fully answer the question.\n"
+        "7. 'data_analyst' subtasks compute facts from the dataset with SQL (counts, trends, rankings).\n"
+        "8. 'research' subtasks only look things up in the reference documents: what a sensor or "
+        "column measures, how a fault or deterioration shows in the data, maintenance and reliability "
+        "guidance. Never give 'research' a subtask to summarise, combine or recommend from other "
+        "subtasks' results: a separate writer does that automatically after all subtasks finish."
     )
 
     def __init__(self, llm_provider=None, tool_registry=None):

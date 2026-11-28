@@ -41,9 +41,9 @@ class ResearchAgent(BaseAgent):
             user_prompt += f"\nReviewer feedback on the previous report (address it):\n{context['feedback']}\n"
 
         # Permissions: only tools in subtask.tools, restricted to rag_search
-        allowed_tools = ["rag_search"]
-        subtask_tools = subtask.tools if subtask.tools else allowed_tools
-        permitted_tools = [t for t in subtask_tools if t in allowed_tools]
+        # Every tool the role allows, not only the ones the plan listed: a plan that names
+        # describe_dataset alone must not stop the analyst from running the SQL it needs.
+        permitted_tools = ["rag_search"]
 
         return run_tool_agent(
             llm_provider=self.llm,

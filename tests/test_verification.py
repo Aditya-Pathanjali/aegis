@@ -541,3 +541,42 @@ def test_end_to_end_mocked_graph_run_with_judge_model_set_reaches_final_report(m
     finally:
         task_ctx.cleanup()
 
+
+
+def test_extract_numbers_reads_thousands_separators_and_keeps_lists_apart():
+    assert extract_numbers("The dataset has 2,435 rows and 26 columns.") == [2435.0, 26.0]
+    assert extract_numbers("-1,234.5 and 1,234,567") == [-1234.5, 1234567.0]
+    assert extract_numbers("units 20,18 and sensors 1, 5, 10") == [20.0, 18.0, 1.0, 5.0, 10.0]
+
+
+def test_column_name_indices_count_as_evidence_only_when_asked():
+    evidence = '{"columns": ["sensor_1", "sensor_10"], "rows": [[0.0, 0.0]]}'
+    assert 10.0 not in extract_numbers(evidence)
+    assert {1.0, 10.0} <= set(extract_numbers(evidence, include_identifier_indices=True))
+    # A claim's own column names are not read as values it asserts.
+    assert extract_numbers("sensor_11 rose by 0.5") == [0.5]
+
+
+def test_claim_with_row_count_and_sensor_indices_is_not_flagged_as_mismatch():
+    """Two true claims from the first live Gemini run were rejected by the number check."""
+    tool_rec = ToolCallRecord(
+        call_id="call-describe",
+        tool_name="describe_dataset",
+        arguments={},
+        output={"row_count": 2435, "std": {"sensor_1": 0.0, "sensor_5": 0.0, "sensor_10": 0.0}},
+        success=True,
+    )
+    findings = [
+        Finding(statement="The dataset contains 2,435 rows.", evidence=[EvidenceRef(kind="tool_call", ref_id="call-describe")]),
+        Finding(statement="Sensors 1, 5 and 10 have zero standard deviation.", evidence=[EvidenceRef(kind="tool_call", ref_id="call-describe")]),
+    ]
+    spec_res = AgentExecutionResult(
+        subtask_id="st", agent_role=AgentRole.DATA_ANALYST, output_summary="s", findings=findings, tool_calls=[tool_rec]
+    )
+    judges = [
+        JudgeVerdict(verdict="supported", quote_span="2435"),
+        JudgeVerdict(verdict="supported", quote_span='"sensor_1": 0.0'),
+    ]
+    v_res = VerificationAgent(llm_provider=FakeLLM(responses=judges)).execute(specialist_results=[spec_res])
+    assert [c.numeric_mismatch for c in v_res.claims] == [False, False]
+    assert [c.status for c in v_res.claims] == ["supported", "supported"]

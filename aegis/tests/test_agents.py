@@ -195,3 +195,24 @@ def test_synthesizer_uses_unchecked_findings_when_verification_is_skipped():
     assert report.evidence_section["verification_skipped"] is True
     assert report.evidence_section["verified_claims"] == []
     assert any("Verification was turned off" in lim for lim in report.limitations)
+
+
+def test_specialists_get_every_tool_their_role_allows():
+    """A plan that lists only describe_dataset must not block the analyst's SQL."""
+    analyst_llm = FakeLLM(responses=[fake_text("done"), SpecialistOutput(summary="s")])
+    DataAnalystAgent(llm_provider=analyst_llm).execute(
+        subtask=SubTask(id="st", description="Describe the data", assigned_agent=AgentRole.DATA_ANALYST, required_tools=["describe_dataset"])
+    )
+    assert sorted(t.name for t in analyst_llm.calls[0]["tools"]) == ["describe_dataset", "sql_query"]
+
+    research_llm = FakeLLM(responses=[fake_text("done"), SpecialistOutput(summary="s")])
+    ResearchAgent(llm_provider=research_llm).execute(
+        subtask=SubTask(id="st", description="Look up sensor_11", assigned_agent=AgentRole.RESEARCH, required_tools=[])
+    )
+    assert [t.name for t in research_llm.calls[0]["tools"]] == ["rag_search"]
+
+
+def test_planner_prompt_keeps_research_to_document_lookups():
+    prompt = PlannerAgent.SYSTEM_PROMPT
+    assert "Never give 'research' a subtask to summarise" in prompt
+    assert "writer does that automatically" in prompt
