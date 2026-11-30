@@ -1,215 +1,169 @@
-# Aegis — Autonomous Multi-Agent AI Engineering & Research Orchestrator
+# Aegis: a maintenance analyst agent that can't make things up
 
-> **Status:** Phase 1; not deployed; sandbox not a security boundary; no benchmark yet.
+> **Status:** the agents, the API, the web interface and a first evaluation are done. The evaluation's honest summary: the verifier makes answers somewhat better supported by evidence, and the analysis itself still ranks engines poorly. Details below.
 
-Aegis is an autonomous, stateful multi-agent AI system built on LangGraph, FastAPI, and Pydantic v2. It coordinates specialized agents to analyze complex engineering questions, query technical literature, inspect empirical datasets, audit claims for factual consistency, and produce verified synthesis reports.
+A reliability engineer responsible for a fleet of engines asks: *"Which engines should we inspect first, and why?"* Aegis answers it from the engines' sensor data and a small library of reference documents. Every claim in the answer has to cite the query result or document passage it came from. A separate verifier checks each claim against that evidence, and anything it can't confirm is shown as rejected instead of being reported.
 
-Every number and metric in Aegis is either mathematically computed, extracted from cited evidence, or explicitly null — zero hard-coded domain findings, canned statistics, or scripted confidence constants.
+## The interface
 
----
+* **Ask:** type a question or pick an example, choose whether every claim is checked and whether you want to approve the answer, and optionally upload your own CSV.
+* **Watch it work:** the planner's subtasks fill in live, and each SQL query and document search appears as it runs.
+* **Evidence trace:** the answer is drawn as lines from each source (a query result or a document passage) to the claims built on it, and on to the parts of the answer that cite them. Lines from rejected claims stop at the verifier. Select a claim to see the exact SQL and its result rows, with the claim's numbers marked, or the passage with the quoted words marked.
+* **Review:** approve the answer, reject it, or send it back with a note the agents act on.
+* **Fleet:** every engine's sensor history, drawn straight from the data rather than by the model.
+* **Results:** the evaluation below, with every question and a link to each run.
 
-## 1. System Architecture
+It works on phones, tablets and desktops, in light and dark themes.
 
-Aegis implements a cyclic, stateful state graph managed by LangGraph. Task progress is tracked via real-time telemetry events and persisted checkpoints.
+## What the evaluation measured
+
+10 fixed questions (`data/eval/questions.json`), each answered twice on `gemini-3.5-flash-lite`: with the verifier on, and with it off. Both answers are graded the same way (`scripts/evaluate.py`, `aegis/evaluation/grading.py`):
+
+| | Verifier on | Verifier off |
+|---|---|---|
+| Answer statements the run's evidence supports (judged by the verifier against everything the run gathered) | **86%** (43 of 50) | 80% (37 of 46) |
+| Numbers in the answer found nowhere in that evidence (counted without a model) | **0 of 124** | 2 of 111 |
+| Data facts correct (against values computed from the CSV) | 4 of 4 | 4 of 4 |
+| Document answers correct (required terms) | 2 of 2 | 2 of 2 |
+| Most urgent engine named first (against NASA's true remaining life) | 1 of 4 | 1 of 4 |
+| Overlap with the truly most urgent engines | 30% | 35% |
+| Model calls, all 10 questions | 154 | 118 |
+
+What this does and doesn't show:
+
+* With the verifier on, the agents made 50 claims and it rejected 12 of them; the answers it allowed contained no unsupported number. Without it, two numbers slipped in. Both were "26 columns", which is true, but no query result showed it: **unsupported means not backed by the evidence, not false**.
+* The gap in supported statements (86% vs 80%) is from 10 questions answered once each. It is a direction, not a proven effect.
+* **The verifier doesn't make a weak analysis right.** Both modes rank engines poorly: they favour engines with long histories, while NASA's answer key puts engines 20, 18 and 17 closest to failure. The rise in Ps30 (`sensor_11`), visible on the Fleet page, points at those engines; teaching the analyst to use such trends is the next improvement, and this evaluation will show whether it works.
+* The judge is the same model that answers.
+
+The full results, with every question and a link to each run, are on the app's **Results** page.
+
+## How it works
 
 ```mermaid
-flowchart TD
-    StartNode([START]) --> PlannerNode[Planner Agent]
-    PlannerNode --> SpecialistLoop[Specialist Dispatch Loop]
-
-    subgraph SpecialistExecution [Specialist Agents & Sandboxed Tools]
-        ResearchAgent[Research Agent] -->|rag_search| VectorStore[(Vector Store / RAG)]
-        DataAnalystAgent[Data Analyst Agent] -->|describe_dataset / sql_query| SQLiteDB[(Task-Isolated SQLite)]
-        DataAnalystAgent -->|python_exec| ASTSandbox[AST-Validated Python Sandbox]
-    end
-
-    SpecialistLoop --> SpecialistExecution
-    SpecialistExecution -->|Subtask Complete| SpecialistLoop
-    SpecialistLoop -->|All Subtasks Done| VerifierNode[Verification Agent]
-
-    VerifierNode -->|Audit Claims & Evidence| CriticNode[Critic Agent]
-    CriticNode -->|Rubric Pass / Retry Cap Reached| SynthesizerNode[Synthesizer Agent]
-    CriticNode -->|Targeted Subtask Failure| RetryNode[Targeted Retry Node]
-    CriticNode -->|Flawed Plan Decomposition| PlannerNode
-    RetryNode --> SpecialistLoop
-
-    SynthesizerNode --> HumanGateNode{Human Review Gate}
-    HumanGateNode -->|Review Not Required| DoneNode([COMPLETED])
-    HumanGateNode -->|Triggered: interrupt| HumanDecision{Operator Decision}
-    HumanDecision -->|Approve| DoneNode
-    HumanDecision -->|Reject| RejectNode([REJECTED])
-    HumanDecision -->|Request Re-analysis| PlannerNode
+flowchart LR
+    Q([Question]) --> P[Planner]
+    P --> S{Next subtask}
+    S -->|data| D[Data analyst<br/>describe_dataset, sql_query]
+    S -->|documents| R[Researcher<br/>rag_search]
+    D --> S
+    R --> S
+    S -->|all done| V[Verifier]
+    V --> W[Writer]
+    W --> G{Needs a person?}
+    G -->|no| Done([Report])
+    G -->|yes: interrupt| H[Approve / reject / re-analyse]
+    H -->|re-analyse with feedback| P
+    H -->|approve| Done
 ```
 
----
+1. **Planner** splits the question into at most 6 subtasks for the data analyst or the researcher, checks that the plan is valid (roles, tools, no dependency cycles), and repairs it once if not.
+2. **Data analyst** runs read-only SQL on the dataset (SQLite in memory). **Researcher** searches the reference documents. Each finding must cite the ID of a tool call or document chunk that actually happened in this run; invented IDs are dropped.
+3. **Verifier** checks every claim against its cited evidence. Numbers in the claim must appear in the evidence (within 1%), and an LLM judge must quote the supporting text word for word. Claims that fail are rejected.
+4. **Writer** builds the report from verified claims only, and cites which claims each sentence rests on. Citations to anything but a verified claim are dropped. Rejected claims are listed under limitations.
+5. **Approval step**: the run pauses for a person when they asked to approve it, or when less than 80% of claims could be verified or any was contradicted. The person can approve, reject, or send the report back with feedback, which the planner and specialists then see.
 
-## 2. Core Agents & Responsibilities
+The workflow is a LangGraph `StateGraph`. The approval step uses LangGraph's `interrupt` and its in-memory checkpointer. Everything runs in one Python process: the API starts each run on a worker thread and streams its progress to the browser with server-sent events.
 
-Aegis divides engineering analysis across six specialized agents:
+## Data
 
-1. **Planner Agent (`PlannerAgent`)**: Decomposes natural-language user queries into an acyclic dependency graph of atomic subtasks (up to 6 subtasks) assigned to authorized agents. Validates plan constraints and automatically attempts a single schema-guided repair before rejecting malformed plans.
-2. **Research Agent (`ResearchAgent`)**: Queries indexed technical standards, manuals, and papers using semantic retrieval (`rag_search`). Returns empirical findings citing specific verified chunk IDs.
-3. **Data Analyst Agent (`DataAnalystAgent`)**: Ingests tabular datasets into task-isolated SQLite databases and parquet workspaces. Queries data via sanitized SQL (`sql_query`), schema inspection (`describe_dataset`), and AST-sandboxed Python analysis (`python_exec`).
-4. **Verification Agent (`VerificationAgent`)**: Independently audits all claims generated by specialist agents. Runs deterministic numerical verification (1% relative tolerance) and queries an LLM Judge with strict verbatim quote-span validation. Claims lacking verbatim textual evidence are automatically downgraded.
-5. **Critic Agent (`CriticAgent`)**: Performs rubric scoring (0–10) across four criteria: *answers_question*, *uses_task_data*, *claims_verified*, and *limitations_stated*. Governs targeted subtask retries and plan re-decomposition. Quality pass is computed deterministically in code.
-6. **Synthesizer Agent (`SynthesizerAgent`)**: Compiles only empirically verified findings into an executive report. Excluded or unverified claims are transparently relegated to the report's limitations section.
+* **Fleet snapshot** (`data/samples/fleet_snapshot.csv`): 20 turbofan engines from NASA's C-MAPSS FD001 test set. Each engine's history stops before it would fail. NASA's true remaining life for each engine is kept in `data/eval/` for scoring and is never shown to the agents.
+* **Reference documents** (`corpus/`): excerpts from the C-MAPSS dataset readme, the NASA C-MAPSS User's Guide, FAA Advisory Circular 120-17B on reliability programs, and a data dictionary for the sensor columns. See [corpus/README.md](corpus/README.md) for sources and reuse terms.
 
----
+## Run it
 
-## 3. Tool Sandboxing & Container Isolation
+You need an API key for one model provider. The cheapest option is free: a Google Gemini key from [Google AI Studio](https://aistudio.google.com/apikey), used with `gemini-3.5-flash-lite` on the free tier. Free-tier requests are rate-limited, and Google may use free-tier content to improve its products. Anthropic and OpenAI keys work too.
 
-Aegis enforces role-based tool authorization and strong OS-level execution boundaries:
+1. Copy `.env.example` to `.env` and fill in the provider, model and key. For Gemini:
 
-| Agent Role | Permitted Tools | Sandbox & Security Constraints |
-| :--- | :--- | :--- |
-| **Planner** | *None* | Pure structured schema generation (`ExecutionPlan`). |
-| **Research** | `rag_search` | Read-only vector store cosine similarity retrieval (HNSW indexed). |
-| **Data Analyst** | `describe_dataset`, `sql_query`, `python_exec` | Read-only single-statement SQL (`SELECT`/`WITH` only; `DROP`/`ALTER` rejected). Isolated disposable Docker container for Python execution with AST pre-filtering. |
-| **Verification** | *None (LLM Judge & Internal RAG)* | Evaluates claims against resolved source chunk text. |
-| **Critic** | *None* | Pure structured rubric evaluation. |
-| **Synthesizer** | *None* | Structured report compilation from verified findings only. |
+   ```
+   AEGIS_PROVIDER=gemini
+   AEGIS_MODEL=gemini-3.5-flash-lite
+   GEMINI_API_KEY=your-key
+   ```
 
-### Container Sandbox Architecture & Resource Limits
+2. Start it, either with [uv](https://docs.astral.sh/uv/):
 
-Python execution runs in a disposable, locked-down Docker container created per execution. The container is the hard security boundary; the AST validator serves as a lightweight first-line pre-filter.
+   ```
+   uv sync
+   uv run aegis
+   ```
 
-- **Sandbox Image**: `aegis-sandbox:latest` (built from `docker/sandbox.Dockerfile` on `python:3.12-slim`).
-  - `docker compose up` builds it (the `sandbox-image` service). Outside compose:
-    ```bash
-    docker build -f docker/sandbox.Dockerfile -t aegis-sandbox:latest .
-    ```
-- **Who can start containers**: only the **worker** mounts the Docker socket, because it starts the
-  sandbox containers. That access is equivalent to root on the Docker host, which is a known limit of
-  this design (a rootless Docker or a socket proxy restricted to container create/start/remove would
-  narrow it). The **API has no Docker access**: `/health` reports sandbox status from a heartbeat the
-  worker writes to Redis every 10 s (expires after 30 s).
-- **Configuration**:
-  - Image tag: `AEGIS_SANDBOX_IMAGE` (default: `aegis-sandbox:latest`)
-  - Execution timeout: `AEGIS_SANDBOX_TIMEOUT` (default: `20.0` seconds)
-  - Memory limit: `AEGIS_SANDBOX_MEM_LIMIT` (default: `256m`)
-  - CPU limit: `AEGIS_SANDBOX_CPUS` (default: `1.0` CPU)
-  - PID limit: `AEGIS_SANDBOX_PIDS_LIMIT` (default: `64` processes)
-- **Isolation Boundaries**:
-  - **Zero Network**: `network_mode="none"` disables all egress, sockets, DNS, and HTTP traffic.
-  - **Read-Only Root Filesystem**: `read_only=True` prevents modifications to system binaries and configuration.
-  - **Non-Root Execution**: Runs under unprivileged user `1000:1000` (`aegis:aegis`).
-  - **Dropped Capabilities**: `cap_drop=["ALL"]` drops all Linux capabilities, preventing raw sockets and privilege escalation.
-  - **No New Privileges**: `security_opt=["no-new-privileges:true"]` prevents `setuid` escalation.
-  - **Scratch Space**: In-memory `tmpfs` mounts at `/workspace` and `/tmp` (`size=64m`, `noexec`, `nosuid`).
-  - **Dataset Mounting**: Only the task's own directory is mounted, read-only, at `/input` (linked as
-    `/workspace/dataset.parquet`). In compose the worker runs in a container, so task directories live
-    on the `aegis_taskdata` volume and each sandbox mounts just its task's **subpath** of that volume
-    (`AEGIS_TASK_DATA_DIR` + `AEGIS_SANDBOX_TASK_VOLUME`). A host bind mount would not work there:
-    Docker resolves bind paths on the host, where the worker's paths don't exist. If the dataset is
-    missing in the sandbox, the call fails rather than running on an empty table.
-  - **Deterministic Cleanup**: Containers are forcefully killed on timeout and removed unconditionally in a `finally` block.
-  - **Fail-Closed Guarantee**: If the Docker daemon is unreachable or the image is missing, `python_exec` immediately raises an error. It **never** falls back to a host subprocess or in-process execution.
+   or with Docker:
 
----
+   ```
+   docker compose up --build
+   ```
 
-## 4. Human-in-the-Loop Review Gate
+3. Open http://127.0.0.1:8000. The API's own documentation is at http://127.0.0.1:8000/docs.
 
-The human review gate uses LangGraph's native `interrupt()` mechanism:
-- **Trigger Conditions**: Explicit task configuration (`require_human_approval=True`), critic quality failure, detected contradictions, or verification supported ratio below 80%.
-- **State Suspension**: Execution halts cleanly at the checkpoint, returning `status: "waiting_approval"` and a `HumanApprovalRequest` detailing the proposed recommendations and risk level.
-- **Resumption**: Operators resume execution via `POST /api/tasks/{task_id}/approve` with `approve`, `reject`, or `request_reanalysis` (with optional feedback). Resuming with re-analysis routes back to the planner with user feedback and increments the retry counter. Attempting to approve tasks not in `WAITING_APPROVAL` status returns `409 Conflict`.
+   With uv, build the interface once first (it needs [Node.js](https://nodejs.org/) 20 or later): `cd web`, `npm ci`, `npm run build`. Docker builds it for you.
 
----
+## API
 
-## 5. Telemetry & Cost Accounting
+| Method and path | What it does |
+|---|---|
+| `GET /api/health` | Whether the LLM is configured, document and chunk counts, sample dataset |
+| `GET /api/dataset` | The sample dataset: columns, preview, per-engine cycle counts, columns that vary |
+| `GET /api/dataset/series?column=sensor_11` | Each engine's smoothed history of one column, for charts |
+| `GET /api/documents` | The reference documents loaded for search |
+| `GET /api/evaluation` | The latest evaluation summary, or 404 when none has run |
+| `POST /api/runs` | Start a run: JSON `{query, require_approval, verify_claims}`, or multipart with a CSV `file` |
+| `GET /api/runs`, `GET /api/runs/{id}` | Run history; one run with its plan, claims, evidence, report and events |
+| `GET /api/runs/{id}/events` | Live progress (server-sent events: `trace`, `status`, `end`) |
+| `POST /api/runs/{id}/decision` | `{action: approve, reject or request_reanalysis, feedback}` |
+| `POST /api/runs/{id}/cancel` | Stop a run before its next LLM call |
 
-Every LLM interaction (`chat` and `structured`) records real token usage:
-- **Trace Events (`TraceEvent`)**: Captures `input_tokens`, `output_tokens`, `token_usage`, `call_count`, `duration_ms`, `model`, and `cost_usd`.
-- **Pricing Registry (`pricing.yaml`)**: Model token pricing is resolved from `pricing.yaml`. If a model has no pricing entry, `cost_usd` is reported as `None` (no fabricated costs).
-- **Server-Sent Events (SSE)**: `GET /api/tasks/{task_id}/events` streams trace events in real time. Events are de-duplicated by `event_id` to guarantee replay order and prevent duplication upon client reconnection.
+Finished runs are saved as JSON in `runs/`.
 
----
+## Tests
 
-## 6. Setup & Configuration
-
-### Prerequisites
-- Python 3.12 (tested on Python 3.12.11)
-- `uv` (recommended package manager) or `pip`
-
-### Installation
-
-```bash
-# Clone repository
-git clone https://github.com/Aditya-Pathanjali/aegis.git
-cd aegis
-
-# Create and activate virtual environment
-python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
-
-# Install dependencies from lockfile
-uv pip sync requirements.lock requirements-dev.lock
-# Or using pip:
-pip install -r requirements.lock -r requirements-dev.lock
+```
+uv run pytest
+uv run ruff check .
 ```
 
-### Configuration
+The suite uses a scripted fake LLM with the real tools, so it needs no API key, network or Docker. Live tests against a real model run only when a key is configured.
 
-Aegis uses `pydantic-settings` with the `AEGIS_` prefix. Configure your provider via environment variables or a `.env` file:
+The web app (in `web/`):
 
-```bash
-# Provider: 'anthropic' or 'openai'
-export AEGIS_PROVIDER="anthropic"
-export AEGIS_MODEL="claude-sonnet-5-5"
-export ANTHROPIC_API_KEY="your-anthropic-api-key"
-
-# Optional judge model override
-export AEGIS_JUDGE_MODEL="claude-sonnet-5-5"
-
-# For OpenAI:
-# export AEGIS_PROVIDER="openai"
-# export AEGIS_MODEL="gpt-4o"
-# export OPENAI_API_KEY="your-openai-api-key"
+```
+npm run typecheck
+npm test                 # unit tests, on a recorded real run
+npm run build
+npx playwright test      # the built app in Chromium at phone, tablet and desktop sizes
 ```
 
----
+For interface work, run `uv run aegis` and `npm run dev` side by side and open http://localhost:5173. After changing the API, regenerate the typed client: `uv run python scripts/export_openapi.py`, then `npm run gen:api` in `web/`.
 
-## 7. Running Tests & Demo
+## Project layout
 
-### Running the Test Suite
-All tests use deterministic fakes and verify input-dependent behavior without API costs:
-
-```bash
-# Run complete test suite (unit, fakes, property, and integration tests)
-pytest -v
-
-# Run linter
-ruff check .
+```
+aegis/agents/         planner, data analyst, researcher, verifier, writer
+aegis/orchestration/  LangGraph workflow, routing, state
+aegis/tools/          read-only SQL, dataset description, document search
+aegis/rag/            chunking, embeddings, in-memory vector store
+aegis/llm/            Gemini, Anthropic and OpenAI adapters, structured output, pricing
+aegis/services/       run manager (threads, streaming, saving) and dataset loading
+aegis/api/            FastAPI app and routes
+web/                  React + TypeScript interface (Vite, Tailwind, Motion)
+corpus/               reference documents
+data/                 fleet snapshot, answer key, test sample
+aegis/evaluation/     grading for the evaluation: ground truth, answer support, accuracy
+scripts/              rebuild the data; run the evaluation; export the API schema
 ```
 
-### Running Live Tests (Requires API Key)
-```bash
-export ANTHROPIC_API_KEY="sk-ant-..."
-pytest -v -m live
+## Design notes
+
+* **Why several agents:** planning, gathering evidence and checking it are separate jobs with different tools and permissions. The verifier is the important one: it doesn't trust the agents' claims, it re-checks them.
+* **Why it is this small:** an earlier version ran on Postgres, Redis, a job queue, separate workers and a Docker sandbox for Python. None of that changed the answer's quality, so it was removed (it is kept on the `archive/distributed-v1` branch). Scaling out would mean a persistent checkpointer and a queue again.
+* **Cost:** every LLM call's tokens and cost are recorded from `aegis/config/pricing.yaml`. A run shows its total, or "unknown" if a model has no price entry.
+* **Rate limits:** Gemini's free tier allows 15 requests a minute. `AEGIS_LLM_REQUESTS_PER_MINUTE=14` spaces requests out across the whole app; a 429 is retried with backoff of up to a minute.
+
+## Run the evaluation
+
+```
+uv run python scripts/evaluate.py
 ```
 
-### Running the Live Demonstration Script
-```bash
-python scripts/run_demo.py
-```
-This executes two live end-to-end queries (literature inquiry and C-MAPSS dataset analysis), streams execution telemetry to the terminal, and writes transcripts to `docs/phase1_demo.md` (generated by `scripts/run_demo.py`; not yet run).
-
----
-
-## 8. Dataset Citation
-
-The sample dataset in `data/samples/fd001_train_5engines.csv` is derived from the NASA Commercial Modular Aero-Propulsion System Simulation (C-MAPSS) Turbofan Engine Degradation dataset:
-
-> A. Saxena, K. Goebel, D. Simon, N. Eklund, *"Damage Propagation Modeling for Aircraft Engine Run-to-Failure Simulation"*, Prognostics and Health Management (PHM), 2008.
-
-The SHA-256 integrity hash recorded in `scripts/fetch_cmapss.py` is the checksum of the downloaded archive file, not an upstream verification hash published by NASA.
-
----
-
-## 9. Current Status & Roadmap
-
-- **Current Status**: Phase 1 completed. Real input-dependent agent workflows, AST-sandboxed tool loops, deterministic verification checks, LangGraph interrupt review gates, and SSE telemetry streaming.
-- **Out of Scope (Phases 2–4)**:
-  - Phase 2: Distributed task queues (Celery/Temporal) and persistent PostgreSQL checkpointer.
-  - Phase 3: Benchmark evaluation suite across agent topologies.
-  - Phase 4: Authentication, role-based multi-tenancy, and cloud container deployment.
+It runs every question with the verifier on and off (about 20 runs; roughly 45 minutes at 14 requests a minute), saves each graded run to `data/eval/runs/`, and writes `data/eval/results.json`. If it stops (a quota, a network error), run it again: it continues where it stopped.

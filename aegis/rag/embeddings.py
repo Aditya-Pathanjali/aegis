@@ -30,13 +30,18 @@ class SentenceTransformerEmbeddings(BaseEmbeddings):
 
     _cached_model = None
 
+    _cached_name: Optional[str] = None
+
     def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
         self.model_name = model_name
-        self.dimension = 384
-        if SentenceTransformerEmbeddings._cached_model is None:
+        cls = SentenceTransformerEmbeddings
+        if cls._cached_model is None or cls._cached_name != model_name:
             from sentence_transformers import SentenceTransformer
-            SentenceTransformerEmbeddings._cached_model = SentenceTransformer(self.model_name)
-        self.model = SentenceTransformerEmbeddings._cached_model
+            cls._cached_model = SentenceTransformer(model_name)
+            cls._cached_name = model_name
+        self.model = cls._cached_model
+        get_dim = getattr(self.model, "get_embedding_dimension", None) or self.model.get_sentence_embedding_dimension
+        self.dimension = int(get_dim() or 0)
 
     def embed_text(self, text: str) -> List[float]:
         emb = self.model.encode(text, normalize_embeddings=True)

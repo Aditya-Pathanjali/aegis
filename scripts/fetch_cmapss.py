@@ -1,4 +1,19 @@
-"""Downloads NASA C-MAPSS turbofan degradation dataset and extracts FD001 sample."""
+"""Downloads NASA's C-MAPSS turbofan dataset and builds the sample files Aegis uses.
+
+    uv run python scripts/fetch_cmapss.py
+
+Outputs (all derived from NASA's FD001 subset: one operating condition, one fault mode):
+
+* data/samples/fleet_snapshot.csv   The default dataset for runs: the first 20 engines of the
+                                    FD001 *test* set. Each history stops some time before the
+                                    engine would fail, like a fleet that is still in service.
+* data/eval/fleet_snapshot_rul.csv  NASA's true remaining useful life (RUL) for those engines.
+                                    The agents never see it; the evaluation scores against it.
+* data/samples/fd001_train_5engines.csv  Engines 1-5 of the *training* set (run to failure),
+                                    used by the offline tests.
+
+The archive is checked against a SHA-256 before anything is extracted.
+"""
 
 from __future__ import annotations
 
@@ -10,9 +25,15 @@ from pathlib import Path
 
 import pandas as pd
 
-CMAPSS_URL = "https://data.nasa.gov/docs/legacy/CMAPSSData.zip"
-# Note: The SHA-256 below is the hash of the file downloaded from data.nasa.gov, not one published by NASA.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+
+# NASA Prognostics Center of Excellence data mirror. The download is a zip that contains
+# CMAPSSData.zip; the hash below is of that inner archive (the same file data.nasa.gov served).
+DOWNLOAD_URL = "https://phm-datasets.s3.amazonaws.com/NASA/6.+Turbofan+Engine+Degradation+Simulation+Data+Set.zip"
+INNER_NAME = "6. Turbofan Engine Degradation Simulation Data Set/CMAPSSData.zip"
 EXPECTED_SHA256 = "74bef434a34db25c7bf72e668ea4cd52afe5f2cf8e44367c55a82bfd91a5a34f"
+
+FLEET_SIZE = 20
 
 COLUMN_NAMES = [
     "unit_number",
@@ -23,60 +44,67 @@ COLUMN_NAMES = [
 ] + [f"sensor_{i}" for i in range(1, 22)]
 
 
-def fetch_and_extract_cmapss(
-    dest_dir: str | Path = "data/raw",
-    sample_output_path: str | Path = "data/samples/fd001_train_5engines.csv",
-) -> Path:
-    dest_path = Path(dest_dir)
-    dest_path.mkdir(parents=True, exist_ok=True)
-    zip_path = dest_path / "CMAPSSData.zip"
+def _cmapss_archive(raw_dir: Path) -> bytes:
+    """Returns the verified bytes of CMAPSSData.zip, downloading it once into raw_dir."""
+    raw_dir.mkdir(parents=True, exist_ok=True)
+    inner_path = raw_dir / "CMAPSSData.zip"
+    if not inner_path.exists():
+        outer_path = raw_dir / "turbofan.zip"
+        if not outer_path.exists():
+            print(f"Downloading {DOWNLOAD_URL} ...")
+            req = urllib.request.Request(DOWNLOAD_URL, headers={"User-Agent": "aegis-dataset-fetcher"})
+            with urllib.request.urlopen(req, timeout=300) as resp:
+                outer_path.write_bytes(resp.read())
+        with zipfile.ZipFile(outer_path) as outer:
+            inner_path.write_bytes(outer.read(INNER_NAME))
 
-    if not zip_path.exists():
-        print(f"Downloading C-MAPSS dataset from {CMAPSS_URL}...")
-        req = urllib.request.Request(CMAPSS_URL, headers={"User-Agent": "Aegis-Dataset-Fetcher/1.0"})
-        with urllib.request.urlopen(req) as resp:
-            data = resp.read()
-        zip_path.write_bytes(data)
-    else:
-        print(f"Using cached zip at {zip_path}")
-        data = zip_path.read_bytes()
+    data = inner_path.read_bytes()
+    actual = hashlib.sha256(data).hexdigest()
+    if actual != EXPECTED_SHA256:
+        raise ValueError(f"Checksum mismatch for {inner_path}: expected {EXPECTED_SHA256}, got {actual}")
+    print("Checksum verified.")
+    return data
 
-    # Checksum verification
-    actual_hash = hashlib.sha256(data).hexdigest()
-    if actual_hash != EXPECTED_SHA256:
-        raise ValueError(
-            f"Checksum verification failed for {zip_path}!\n"
-            f"Expected: {EXPECTED_SHA256}\n"
-            f"Actual:   {actual_hash}"
-        )
-    print("Checksum verified successfully.")
 
-    # Extract train_FD001.txt
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
-        if "train_FD001.txt" not in z.namelist():
-            raise FileNotFoundError("train_FD001.txt not found in CMAPSSData.zip archive.")
-        raw_txt = z.read("train_FD001.txt").decode("utf-8")
-
-    # Parse whitespace-separated table
-    df = pd.read_csv(io.StringIO(raw_txt), sep=r"\s+", header=None)
-    # The raw file may have trailing whitespace creating extra columns
-    df = df.iloc[:, : len(COLUMN_NAMES)]
+def _read_table(archive: zipfile.ZipFile, name: str) -> pd.DataFrame:
+    df = pd.read_csv(io.StringIO(archive.read(name).decode("utf-8")), sep=r"\s+", header=None)
+    df = df.iloc[:, : len(COLUMN_NAMES)]  # trailing spaces create empty columns
     df.columns = COLUMN_NAMES
-
-    # Filter engines 1 to 5
-    df_5engines = df[df["unit_number"] <= 5].copy()
-
-    # Save to data/samples/
-    out_file = Path(sample_output_path)
-    out_file.parent.mkdir(parents=True, exist_ok=True)
-    df_5engines.to_csv(out_file, index=False)
-    print(f"Wrote {len(df_5engines)} rows for engines 1-5 to {out_file}")
-    return out_file
+    df["unit_number"] = df["unit_number"].astype(int)
+    df["time_cycles"] = df["time_cycles"].astype(int)
+    return df
 
 
-def main():
-    fetch_and_extract_cmapss()
+def build_samples(raw_dir: Path = REPO_ROOT / "data" / "raw" / "cmapss") -> None:
+    data = _cmapss_archive(raw_dir)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        test = _read_table(z, "test_FD001.txt")
+        train = _read_table(z, "train_FD001.txt")
+        rul = [int(x) for x in z.read("RUL_FD001.txt").decode("utf-8").split()]
+
+    # The first N engines, not a hand-picked set, so the sample is not curated to an answer.
+    fleet = test[test["unit_number"] <= FLEET_SIZE].copy()
+    truth = pd.DataFrame(
+        {
+            "unit_number": range(1, FLEET_SIZE + 1),
+            "last_cycle": [int(fleet.loc[fleet.unit_number == u, "time_cycles"].max()) for u in range(1, FLEET_SIZE + 1)],
+            "true_rul": rul[:FLEET_SIZE],
+        }
+    )
+
+    samples = REPO_ROOT / "data" / "samples"
+    evals = REPO_ROOT / "data" / "eval"
+    samples.mkdir(parents=True, exist_ok=True)
+    evals.mkdir(parents=True, exist_ok=True)
+
+    fleet.to_csv(samples / "fleet_snapshot.csv", index=False)
+    truth.to_csv(evals / "fleet_snapshot_rul.csv", index=False)
+    train[train["unit_number"] <= 5].to_csv(samples / "fd001_train_5engines.csv", index=False)
+
+    print(f"fleet_snapshot.csv: {len(fleet)} rows, {fleet.unit_number.nunique()} engines")
+    print(f"fleet_snapshot_rul.csv: true RUL for engines 1-{FLEET_SIZE}")
+    print(f"fd001_train_5engines.csv: {int((train.unit_number <= 5).sum())} rows")
 
 
 if __name__ == "__main__":
-    main()
+    build_samples()

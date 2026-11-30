@@ -95,8 +95,8 @@ def assert_live_workflow_result(result: dict[str, Any] | AegisState, df: pd.Data
     assert len(analyst_results) > 0, "No data analyst subtask was executed"
     all_analyst_tool_calls = [tc.tool_name for r in analyst_results for tc in r.tool_calls]
     assert any(
-        t in ("sql_query", "python_exec") for t in all_analyst_tool_calls
-    ), f"Data analyst did not execute sql_query or python_exec: {all_analyst_tool_calls}"
+        t == "sql_query" for t in all_analyst_tool_calls
+    ), f"Data analyst did not execute sql_query: {all_analyst_tool_calls}"
 
     # 3. Verification audits all claims in the specialist findings
     v_res = result.get("verification_result")
@@ -222,7 +222,6 @@ def test_live_workflow_cmapss():
         "dataset_name": "fd001_train_5engines.csv",
         "dataset_content": csv_text,
         "require_human_approval": False,
-        "max_retries": 1,
         "retry_count": 0,
     }
 

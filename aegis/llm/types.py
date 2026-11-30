@@ -17,6 +17,8 @@ class ToolUseBlock(BaseModel):
     arguments: Dict[str, Any] = Field(default_factory=dict)
     raw_arguments: Optional[str] = None
     parse_error: Optional[str] = None
+    # Provider token that must be sent back with this call (Gemini thought signature, base64).
+    signature: Optional[str] = None
 
 
 class ToolResultBlock(BaseModel):

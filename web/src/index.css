@@ -1,0 +1,123 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Direction C, "Evidence trace": a cool blueprint ground, white cards, one blue for what is
+   verified and one orange for what the verifier rejected. Every colour comes from a variable
+   so the dark theme only redefines the variables. */
+:root {
+  --paper: #edf1f5;
+  --grid: #e2e8ef;
+  --card: #ffffff;
+  --card-2: #f4f7fa;
+  --line: #cbd5e1;
+  --line-soft: #e6ebf1;
+  --ink: #0b1b2b;
+  --muted: #4b5b6b;
+  --accent: #2050e0;
+  --accent-strong: #163ba8;
+  --accent-soft: #e4ecff;
+  --accent-ink: #1d3fb8;
+  --warn: #c2410c;
+  --warn-ink: #9a3412;
+  --warn-soft: #fff4ec;
+  --warn-line: #f0c9b4;
+  --thread: #aebaca;
+  --code-bg: #0b1b2b;
+  --code-ink: #d6e2f0;
+  --mark: #dce6ff;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  --paper: #0a111c;
+  --grid: #121c2b;
+  --card: #101a29;
+  --card-2: #0d1623;
+  --line: #24344b;
+  --line-soft: #1a2738;
+  --ink: #e6edf6;
+  --muted: #9aabbf;
+  --accent: #7f9bff;
+  --accent-strong: #a9bcff;
+  --accent-soft: #19254a;
+  --accent-ink: #b9c8ff;
+  --warn: #fb8c4e;
+  --warn-ink: #fdba8c;
+  --warn-soft: #2a1a12;
+  --warn-line: #5a3519;
+  --thread: #3a4b63;
+  --code-bg: #060b13;
+  --code-ink: #cdd9e8;
+  --mark: #24356a;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-grid: var(--grid);
+  --color-card: var(--card);
+  --color-card-2: var(--card-2);
+  --color-line: var(--line);
+  --color-line-soft: var(--line-soft);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-strong: var(--accent-strong);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+  --color-warn: var(--warn);
+  --color-warn-ink: var(--warn-ink);
+  --color-warn-soft: var(--warn-soft);
+  --color-warn-line: var(--warn-line);
+  --color-thread: var(--thread);
+  --color-code-bg: var(--code-bg);
+  --color-code-ink: var(--code-ink);
+  --color-mark: var(--mark);
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 24px 24px;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: var(--mark);
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

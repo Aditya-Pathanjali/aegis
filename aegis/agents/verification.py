@@ -26,17 +26,31 @@ if TYPE_CHECKING:
     from aegis.tools.registry import ToolRegistry
 
 
-def extract_numbers(text: str) -> List[float]:
-    """Extracts all int and float numbers from text, including negatives and scientific notation."""
-    pattern = r"(?<![A-Za-z0-9_])[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?(?![A-Za-z0-9_])"
+_NUMBER = re.compile(r"(?<![A-Za-z0-9_])[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?(?![A-Za-z0-9_])")
+# "2,435" or "1,234,567.8": exactly three digits after each comma, so lists like "1, 5" are untouched.
+_THOUSANDS = re.compile(r"(?<![\w.,])\d{1,3}(?:,\d{3})+(?:\.\d+)?(?![\w,])")
+# The index in a column name such as sensor_11 or setting_2.
+_IDENTIFIER_INDEX = re.compile(r"(?<=[A-Za-z]_)\d+(?![\d.])")
+
+
+def extract_numbers(text: str, include_identifier_indices: bool = False) -> List[float]:
+    """Extracts all int and float numbers from text, including negatives and scientific notation.
+
+    Thousands separators are removed first ("2,435" is 2435, not 2 and 435). With
+    include_identifier_indices, the numbers inside column names (sensor_11 -> 11) count too:
+    used for evidence, so a claim about "sensor 11" can match a result column named sensor_11.
+    """
     # LLMs often write the typographic minus (U+2212); without this "−14.9" parses as +14.9.
-    matches = re.findall(pattern, text.replace("−", "-"))
+    text = text.replace("−", "-")
+    text = _THOUSANDS.sub(lambda m: m.group(0).replace(",", ""), text)
     numbers: List[float] = []
-    for m in matches:
+    for m in _NUMBER.findall(text):
         try:
             numbers.append(float(m))
         except ValueError:
             pass
+    if include_identifier_indices:
+        numbers.extend(float(m) for m in _IDENTIFIER_INDEX.findall(text))
     return numbers
 
 
@@ -135,7 +149,7 @@ class VerificationAgent(BaseAgent):
     def _get_judge_llm(self) -> tuple[LLMProvider, str]:
         """Returns (LLMProvider, model_name) for judge model if configured, else self.llm."""
         cfg = getattr(self.llm, "settings", None) or get_settings()
-        if cfg.judge_model:
+        if cfg.judge_model and cfg.judge_model != getattr(self.llm, "model", None):
             from aegis.llm import get_llm_provider
 
             judge_llm = get_llm_provider(settings=cfg.model_copy(update={"model": cfg.judge_model}))
@@ -190,13 +204,19 @@ class VerificationAgent(BaseAgent):
 
                 # Deterministic numeric check
                 claim_nums = extract_numbers(statement)
-                evidence_nums = extract_numbers(evidence_text)
+                evidence_nums = extract_numbers(evidence_text, include_identifier_indices=True)
                 has_numeric_mismatch = False
 
                 for c_num in claim_nums:
                     if not number_in_evidence(c_num, evidence_nums):
                         has_numeric_mismatch = True
                         break
+
+                # A separate judge provider is not wrapped by the run's cancel/timeout guard,
+                # so check the guard here before paying for the call.
+                guard = getattr(self.llm, "check", None)
+                if callable(guard):
+                    guard()
 
                 # LLM judge call
                 prompt = (

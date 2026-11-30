@@ -9,7 +9,6 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from aegis.agents.critic import CriticRubricOutput
 from aegis.agents.verification import JudgeVerdict
 from aegis.models.llm_outputs import (
     AgentRole as LLMAgentRole,
@@ -92,13 +91,6 @@ def _build_cmapss_fake_llm(include_192_in_report: bool = True) -> FakeLLM:
         rationale="SQL query execution results confirm maximum time_cycles for unit 1 is 192.",
     )
 
-    # Critic evaluation
-    critic_output = CriticRubricOutput(
-        answers_question=9.0,
-        uses_task_data=9.0,
-        claims_verified=9.0,
-        limitations_stated=9.0,
-    )
 
     # Synthesizer final output
     if include_192_in_report:
@@ -141,7 +133,6 @@ def _build_cmapss_fake_llm(include_192_in_report: bool = True) -> FakeLLM:
             da_text,
             da_output,
             judge_verdict,
-            critic_output,
             synth_output,
         ]
     )
@@ -177,7 +168,6 @@ def test_offline_workflow_cmapss():
             "dataset_name": "fd001_train_5engines.csv",
             "dataset_content": csv_text,
             "require_human_approval": False,
-            "max_retries": 1,
             "retry_count": 0,
         }
 
@@ -245,7 +235,6 @@ def test_offline_workflow_fails_when_report_omits_192():
             "dataset_name": "fd001_train_5engines.csv",
             "dataset_content": csv_text,
             "require_human_approval": False,
-            "max_retries": 1,
             "retry_count": 0,
         }
 

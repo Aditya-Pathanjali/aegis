@@ -1,68 +1,33 @@
-"""Shared pytest fixtures for Aegis testing suite."""
+"""Shared pytest fixtures for the Aegis test suite."""
 
 from __future__ import annotations
 
-import os
 from typing import Generator
 
 import pytest
-from alembic.config import Config
-from testcontainers.postgres import PostgresContainer
 
 from aegis.config import reset_settings
-from aegis.db.session import reset_db_connection
-from aegis.orchestration.checkpointer import reset_checkpointer
-from aegis.rag.vector_store import reset_vector_store
-from aegis.services.orchestrator_service import reset_orchestrator_service
-from alembic import command
+from aegis.rag.embeddings import HashingEmbeddings
+from aegis.rag.retriever import RAGKnowledgeBase, set_rag_knowledge_base
+from aegis.rag.vector_store import InMemoryVectorStore, reset_vector_store
+from aegis.services.runs import set_run_manager
 
 
-@pytest.fixture(scope="session")
-def postgres_container(redis_container) -> Generator[str, None, None]:
-    """Spins up a real PostgreSQL container with pgvector:pg16 and applies migrations."""
-    container = PostgresContainer("pgvector/pgvector:pg16")
-    container.start()
-    raw_url = container.get_connection_url()
-    url = raw_url.replace("+psycopg2", "")
-    os.environ["DATABASE_URL"] = url
+@pytest.fixture(autouse=True)
+def isolated_runtime(tmp_path, monkeypatch) -> Generator[None, None, None]:
+    """Every test gets fresh settings, an empty offline knowledge base and its own runs folder.
+
+    The knowledge base uses HashingEmbeddings so no test downloads an embedding model, and
+    AEGIS_RUNS_DIR points at a temp folder so tests never write into the repo's runs/.
+    """
+    monkeypatch.setenv("AEGIS_RUNS_DIR", str(tmp_path / "runs"))
+    monkeypatch.setenv("AEGIS_CORPUS_DIR", str(tmp_path / "no-corpus"))
     reset_settings(None)
-
-    # Run Alembic migrations
-    cfg = Config("alembic.ini")
-    cfg.set_main_option("sqlalchemy.url", url)
-    command.upgrade(cfg, "head")
-
-    yield url
-
-    reset_db_connection()
-    reset_checkpointer()
     reset_vector_store()
-    reset_orchestrator_service()
-    os.environ.pop("DATABASE_URL", None)
+    set_rag_knowledge_base(RAGKnowledgeBase(vector_store=InMemoryVectorStore(), embeddings=HashingEmbeddings()))
+    set_run_manager(None)
+    yield
+    set_run_manager(None)
+    set_rag_knowledge_base(None)
+    reset_vector_store()
     reset_settings(None)
-    container.stop()
-
-
-@pytest.fixture(scope="session")
-def redis_container() -> Generator[str, None, None]:
-    """Spins up a real Redis container."""
-    from testcontainers.redis import RedisContainer
-
-    from aegis.queue import reset_redis_pools
-
-    container = RedisContainer("redis:7-alpine")
-    container.start()
-    host = container.get_container_host_ip()
-    port = container.get_exposed_port(container.port)
-    url = f"redis://{host}:{port}/0"
-    os.environ["REDIS_URL"] = url
-    reset_settings(None)
-
-    yield url
-
-    reset_redis_pools()
-    os.environ.pop("REDIS_URL", None)
-    reset_settings(None)
-    container.stop()
-
-

@@ -1,0 +1,13 @@
+.git
+.venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.env
+.env.*
+runs/
+data/raw/
+web/node_modules
+web/dist
+web/test-results
+web/e2e/screenshots

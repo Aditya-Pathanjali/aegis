@@ -5,8 +5,10 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal, Optional
 
-from pydantic import AliasChoices, Field, model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 class Settings(BaseSettings):
@@ -20,9 +22,9 @@ class Settings(BaseSettings):
         env_ignore_empty=True,
     )
 
-    provider: Optional[Literal["anthropic", "openai"]] = Field(
+    provider: Optional[Literal["anthropic", "openai", "gemini"]] = Field(
         default=None,
-        description="LLM provider: 'anthropic' or 'openai'. Required for task execution.",
+        description="LLM provider: 'anthropic', 'openai' or 'gemini'. Required for running analyses.",
     )
     model: Optional[str] = Field(
         default=None,
@@ -30,77 +32,32 @@ class Settings(BaseSettings):
     )
     judge_model: Optional[str] = Field(
         default=None,
-        description="Judge LLM model name for verification.",
-    )
-    database_url: Optional[str] = Field(
-        default=None,
-        validation_alias=AliasChoices("AEGIS_DATABASE_URL", "DATABASE_URL"),
-        description="PostgreSQL connection string. Required in service mode.",
-    )
-    redis_url: str = Field(
-        default="redis://localhost:6379/0",
-        validation_alias=AliasChoices("AEGIS_REDIS_URL", "REDIS_URL"),
-        description="Redis connection URL.",
+        description="Judge LLM model name for verification (defaults to `model`).",
     )
     task_timeout_s: int = Field(
         default=600,
-        validation_alias=AliasChoices("AEGIS_TASK_TIMEOUT_S", "TASK_TIMEOUT_S"),
-        description="Execution timeout for queued tasks in seconds.",
+        ge=10,
+        description="Wall-clock limit for one analysis run, in seconds.",
     )
     max_concurrent_tasks: int = Field(
-        default=4,
-        validation_alias=AliasChoices("AEGIS_MAX_CONCURRENT_TASKS", "MAX_CONCURRENT_TASKS"),
-        description="Global concurrency limit for active tasks.",
+        default=2,
+        ge=1,
+        description="How many analysis runs may execute at the same time.",
     )
-    sandbox_image: str = Field(
-        default="aegis-sandbox:latest",
-        validation_alias=AliasChoices("AEGIS_SANDBOX_IMAGE", "SANDBOX_IMAGE"),
-        description="Docker image for Python code execution sandbox.",
-    )
-    task_data_dir: Optional[str] = Field(
-        default=None,
-        validation_alias=AliasChoices("AEGIS_TASK_DATA_DIR", "TASK_DATA_DIR"),
-        description=(
-            "Directory where per-task working dirs are created. In compose this is the worker's "
-            "mount point of the shared task-data volume; unset, the system temp dir is used."
-        ),
-    )
-    sandbox_task_volume: Optional[str] = Field(
-        default=None,
-        validation_alias=AliasChoices("AEGIS_SANDBOX_TASK_VOLUME", "SANDBOX_TASK_VOLUME"),
-        description=(
-            "Named Docker volume mounted at task_data_dir. When set, each sandbox mounts only its "
-            "task's subpath of this volume. Required when the worker itself runs in a container, "
-            "because bind-mount paths are resolved on the Docker host, not inside the worker."
-        ),
-    )
-    sandbox_timeout: float = Field(
-        default=20.0,
-        validation_alias=AliasChoices("AEGIS_SANDBOX_TIMEOUT", "SANDBOX_TIMEOUT"),
-        description="Execution timeout for python sandbox in seconds.",
-    )
-    sandbox_mem_limit: str = Field(
-        default="256m",
-        validation_alias=AliasChoices("AEGIS_SANDBOX_MEM_LIMIT", "SANDBOX_MEM_LIMIT"),
-        description="Memory limit for Python sandbox container.",
-    )
-    sandbox_cpus: float = Field(
-        default=1.0,
-        validation_alias=AliasChoices("AEGIS_SANDBOX_CPUS", "SANDBOX_CPUS"),
-        description="CPU limit for Python sandbox container.",
-    )
-    sandbox_pids_limit: int = Field(
-        default=64,
-        validation_alias=AliasChoices("AEGIS_SANDBOX_PIDS_LIMIT", "SANDBOX_PIDS_LIMIT"),
-        description="PID limit for Python sandbox container.",
+    sql_timeout_s: float = Field(
+        default=10.0,
+        gt=0,
+        description="Execution timeout for one SQL query, in seconds.",
     )
     agent_step_limit: int = Field(
         default=8,
-        description="Maximum execution steps per agent.",
+        ge=1,
+        description="Maximum tool-calling steps per specialist agent.",
     )
     tool_output_limit: int = Field(
         default=8000,
-        description="Maximum characters for tool output before truncation.",
+        ge=500,
+        description="Maximum characters of one tool result sent back to the model.",
     )
     dataset_max_bytes: int = Field(
         default=20 * 1024 * 1024,
@@ -116,23 +73,36 @@ class Settings(BaseSettings):
     )
     embedding_model: str = Field(
         default="all-MiniLM-L6-v2",
-        description="Embedding model name.",
+        description="SentenceTransformer model used for document search.",
     )
-    embedding_dim: int = Field(
-        default=384,
-        description="Embedding vector dimensions.",
+    corpus_dir: Path = Field(
+        default=REPO_ROOT / "corpus",
+        description="Folder of Markdown reference documents loaded into document search at startup.",
+    )
+    sample_dataset: Path = Field(
+        default=REPO_ROOT / "data" / "samples" / "fleet_snapshot.csv",
+        description="Dataset used when a run does not upload its own CSV.",
+    )
+    eval_results: Path = Field(
+        default=REPO_ROOT / "data" / "eval" / "results.json",
+        description="Evaluation summary written by scripts/evaluate.py and shown on the Results page.",
+    )
+    runs_dir: Path = Field(
+        default=REPO_ROOT / "runs",
+        description="Folder where finished runs are saved as JSON.",
     )
     llm_max_output_tokens: int = Field(
         default=4096,
         description="Default maximum output tokens for LLM generation.",
     )
+    llm_requests_per_minute: Optional[int] = Field(
+        default=None,
+        ge=1,
+        description="Space model requests to stay under a per-minute quota (Gemini free tier: 15). Unset: no pacing.",
+    )
     llm_max_retries: int = Field(
         default=3,
         description="Maximum SDK retries for transient errors.",
-    )
-    max_agent_retries: int = Field(
-        default=2,
-        description="Maximum agent retry loops on critic failure.",
     )
     llm_timeout_s: float = Field(
         default=60.0,
@@ -152,8 +122,6 @@ class Settings(BaseSettings):
         """Enforce that model is explicitly configured whenever provider is set."""
         if self.provider is not None and not self.model:
             raise ValueError("model is required when provider is configured")
-        if (self.sandbox_task_volume is None) != (self.task_data_dir is None):
-            raise ValueError("sandbox_task_volume and task_data_dir must be set together")
         return self
 
 

@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional
 from aegis.models.schemas import AgentRole, ToolCallRecord
 from aegis.tools.base import BaseTool, ToolResult
 from aegis.tools.describe_tool import DescribeDatasetTool
-from aegis.tools.python_sandbox import PythonExecTool
 from aegis.tools.rag_tool import RAGSearchTool
 from aegis.tools.sql_tool import SQLQueryTool
 
@@ -29,9 +28,8 @@ class ToolRegistry:
     ROLE_PERMISSIONS: Dict[AgentRole, List[str]] = {
         AgentRole.PLANNER: [],
         AgentRole.RESEARCH: ["rag_search"],
-        AgentRole.DATA_ANALYST: ["describe_dataset", "sql_query", "python_exec"],
-        AgentRole.VERIFICATION: ["rag_search", "python_exec"],
-        AgentRole.CRITIC: ["rag_search"],
+        AgentRole.DATA_ANALYST: ["describe_dataset", "sql_query"],
+        AgentRole.VERIFICATION: ["rag_search"],
         AgentRole.SYNTHESIZER: [],
     }
 
@@ -43,7 +41,6 @@ class ToolRegistry:
         self.register(RAGSearchTool())
         self.register(DescribeDatasetTool())
         self.register(SQLQueryTool())
-        self.register(PythonExecTool())
 
     @classmethod
     def from_context(cls, context: TaskContext) -> ToolRegistry:

@@ -38,5 +38,15 @@ def get_llm_provider(settings: Optional[Settings] = None) -> LLMProvider:
             raise LLMNotConfiguredError("OPENAI_API_KEY environment variable is missing or empty.")
         return OpenAIProvider(model=cfg.model, api_key=api_key, settings=cfg)
 
-    raise LLMNotConfiguredError(f"Unsupported LLM provider '{cfg.provider}'. Must be 'anthropic' or 'openai'.")
+    elif cfg.provider == "gemini":
+        api_key = os.environ.get("GEMINI_API_KEY")
+        if not api_key:
+            raise LLMNotConfiguredError("GEMINI_API_KEY environment variable is missing or empty.")
+        from aegis.llm.gemini_provider import GeminiProvider
+
+        return GeminiProvider(model=cfg.model, api_key=api_key, settings=cfg)
+
+    raise LLMNotConfiguredError(
+        f"Unsupported LLM provider '{cfg.provider}'. Must be 'anthropic', 'openai' or 'gemini'."
+    )
 

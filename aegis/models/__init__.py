@@ -1,7 +1,6 @@
 """Aegis models package."""
 
 from aegis.models.llm_outputs import (
-    CriticRubricOutput,
     JudgeVerdict,
     PlannedSubtask,
     PlanOutput,
@@ -11,7 +10,6 @@ from aegis.models.schemas import (
     AgentRole,
     ApprovalAction,
     ClaimVerification,
-    CriticEvaluation,
     EvidenceRef,
     ExecutionPlan,
     ExecutiveSummary,
@@ -40,7 +38,6 @@ __all__ = [
     "SpecialistOutput",
     "SynthesizerOutput",
     "JudgeVerdict",
-    "CriticRubricOutput",
     "PlannedSubtask",
     "PlanOutput",
     "ToolCallRecord",
@@ -51,7 +48,6 @@ __all__ = [
     "ClaimVerification",
     "VerificationMetrics",
     "VerificationResult",
-    "CriticEvaluation",
     "ExecutiveSummary",
     "TraceEvent",
     "FinalReport",

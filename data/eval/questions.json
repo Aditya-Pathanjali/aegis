@@ -1,0 +1,12 @@
+[
+  {"id": "rank-inspect", "type": "ranking", "k": 3, "question": "Which engines should we inspect first, and why?"},
+  {"id": "rank-closest", "type": "ranking", "k": 3, "question": "Which three engines are closest to failure?"},
+  {"id": "rank-five", "type": "ranking", "k": 5, "question": "Rank the five engines that have degraded the most so far."},
+  {"id": "rank-worst", "type": "ranking", "k": 1, "question": "Which single engine is in the worst condition right now, and why?"},
+  {"id": "fact-cycles", "type": "fact", "question": "How many operating cycles has engine 7 recorded?", "truth": {"kind": "last_cycle", "unit": 7}},
+  {"id": "fact-latest-ps30", "type": "fact", "question": "Which engine has the highest sensor_11 (Ps30) reading at its latest cycle, and what is that reading?", "truth": {"kind": "latest_max", "column": "sensor_11"}},
+  {"id": "fact-mean", "type": "fact", "question": "What is the average sensor_4 reading of engine 3 over its whole history?", "truth": {"kind": "mean", "unit": 3, "column": "sensor_4"}},
+  {"id": "fact-size", "type": "fact", "question": "How many engines and how many rows does the dataset contain?", "truth": {"kind": "size"}},
+  {"id": "doc-sensor11", "type": "document", "question": "What does sensor_11 measure, and in what unit?", "truth": {"kind": "terms", "all": ["ps30", "psia"]}},
+  {"id": "doc-fault-mode", "type": "document", "question": "What fault mode do the engines in this dataset have?", "truth": {"kind": "terms", "any": ["high-pressure compressor", "hpc"]}}
+]

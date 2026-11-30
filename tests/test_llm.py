@@ -797,7 +797,6 @@ test-model:
 # ==============================================================================
 
 def test_planner_trace_event_tokens_equal_fake_llm_usage():
-    from aegis.agents.critic import CriticRubricOutput
     from aegis.models.schemas import (
         AgentRole,
         ExecutionPlan,
@@ -832,7 +831,6 @@ def test_planner_trace_event_tokens_equal_fake_llm_usage():
             ),
             fake_text("Done."),
             SpecialistOutput(summary="Doc review done.", findings=[], limitations=[]),
-            CriticRubricOutput(answers_question=8.0, uses_task_data=8.0, claims_verified=8.0, limitations_stated=8.0),
             SynthesizerOutput(title="Pump Report", final_finding="Pump check done.", key_conclusions=[]),
         ]
     )
@@ -842,7 +840,6 @@ def test_planner_trace_event_tokens_equal_fake_llm_usage():
         "query": "Check pump vibration",
         "has_dataset": False,
         "require_human_approval": False,
-        "max_retries": 0,
         "retry_count": 0,
     }
     result = orch.run(state)
@@ -856,7 +853,9 @@ def test_planner_trace_event_tokens_equal_fake_llm_usage():
     assert planner_finish_event.output_tokens == 456
     assert planner_finish_event.token_usage == 579
     assert planner_finish_event.model == "fake-planner-model"
-    assert planner_finish_event.duration_ms == 88.5
+    # Duration is the planner step's wall time (it may include a repair call), not one call's latency.
+    assert planner_finish_event.duration_ms >= 0
+    assert planner_finish_event.call_count == 1
     assert planner_finish_event.estimated_cost_usd == 0.005
 
 

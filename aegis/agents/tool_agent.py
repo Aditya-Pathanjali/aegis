@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import TYPE_CHECKING, List, Optional, Set
+from typing import TYPE_CHECKING, Callable, List, Optional, Set
 
 from aegis.config import get_settings
 from aegis.llm.pricing import sum_costs
@@ -41,6 +41,7 @@ def run_tool_agent(
     role: AgentRole,
     subtask_id: str = "",
     step_limit: Optional[int] = None,
+    on_tool_call: Optional[Callable[[ToolCallRecord], None]] = None,
 ) -> AgentExecutionResult:
     """
     Executes a multi-turn tool interaction loop:
@@ -49,9 +50,12 @@ def run_tool_agent(
     3. Feeds back tool results or parse errors as is_error blocks.
     4. Concludes with structured(schema=SpecialistOutput).
     5. Validates and drops fabricated evidence references, noting them in limitations.
+
+    on_tool_call, when given, is called with each tool call record as soon as it finishes.
     """
     settings = get_settings()
     max_steps = step_limit if step_limit is not None else settings.agent_step_limit
+    output_limit = settings.tool_output_limit
 
     # Prepare tool specifications
     tool_specs: List[ToolSpec] = []
@@ -77,6 +81,11 @@ def run_tool_agent(
     produced_chunk_ids: Set[str] = set()
     produced_tool_ids: Set[str] = set()
     call_costs: List[Optional[float]] = []
+
+    def record(rec: ToolCallRecord) -> None:
+        all_tool_records.append(rec)
+        if on_tool_call is not None:
+            on_tool_call(rec)
 
     t0 = time.perf_counter()
 
@@ -114,7 +123,7 @@ def run_tool_agent(
                         is_error=True,
                     )
                 )
-                all_tool_records.append(
+                record(
                     ToolCallRecord(
                         call_id=call_id,
                         tool_name=tc.name,
@@ -137,7 +146,7 @@ def run_tool_agent(
                         is_error=True,
                     )
                 )
-                all_tool_records.append(
+                record(
                     ToolCallRecord(
                         call_id=call_id,
                         tool_name=tc.name,
@@ -157,7 +166,7 @@ def run_tool_agent(
                 arguments=tc.arguments,
                 call_id=call_id,
             )
-            all_tool_records.append(rec)
+            record(rec)
 
             if rec.success:
                 # Only successful tool calls are eligible evidence references
@@ -171,10 +180,12 @@ def run_tool_agent(
                                 produced_chunk_ids.add(str(ev["chunk_id"]))
 
                 payload_str = (
-                    json.dumps(rec.output)
+                    json.dumps(rec.output, default=str)
                     if not isinstance(rec.output, str)
                     else rec.output
                 )
+                if len(payload_str) > output_limit:
+                    payload_str = payload_str[:output_limit] + "\n[output truncated]"
                 # The model never sees provider call IDs unless we print them; without
                 # this it invents IDs like "sql_query_1" and every citation is dropped.
                 tool_result_blocks.append(
