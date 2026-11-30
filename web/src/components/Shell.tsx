@@ -11,6 +11,7 @@ const NAV = [
   { to: "/", label: "Ask", end: true },
   { to: "/fleet", label: "Fleet", end: false },
   { to: "/documents", label: "Documents", end: false },
+  { to: "/results", label: "Results", end: false },
 ];
 
 export function Shell() {

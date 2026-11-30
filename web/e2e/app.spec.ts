@@ -1,10 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 const fx = (name: string) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf-8"));
+const hasFixture = (name: string) => existsSync(new URL(`./fixtures/${name}.json`, import.meta.url));
 const run = fx("run");
 
-async function mockApi(page: Page) {
+async function mockApi(page: Page, opts: { evaluation?: boolean } = {}) {
   await page.route("**/api/**", async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
@@ -12,6 +13,11 @@ async function mockApi(page: Page) {
     if (path === "/api/dataset") return route.fulfill({ json: fx("dataset") });
     if (path === "/api/dataset/series") return route.fulfill({ json: fx("series_sensor_11") });
     if (path === "/api/documents") return route.fulfill({ json: fx("documents") });
+    if (path === "/api/evaluation") {
+      return opts.evaluation && hasFixture("evaluation")
+        ? route.fulfill({ json: fx("evaluation") })
+        : route.fulfill({ status: 404, json: { detail: "Not measured yet." } });
+    }
     if (path === "/api/runs" && req.method() === "POST") return route.fulfill({ status: 202, json: { ...fx("runs")[0], id: run.id } });
     if (path === "/api/runs") return route.fulfill({ json: fx("runs") });
     if (path.endsWith("/events")) {
@@ -94,4 +100,24 @@ test("documents page and theme switch", async ({ page }) => {
 test("an unknown run says so", async ({ page }) => {
   await page.goto("/runs/run-000000000000");
   await expect(page.getByRole("heading", { name: "This run doesn't exist" })).toBeVisible();
+});
+
+test("results page says plainly when nothing has been measured", async ({ page }) => {
+  await page.goto("/results");
+  await expect(page.getByRole("heading", { name: "Does the verifier help?" })).toBeVisible();
+  await expect(page.getByText("Not measured yet")).toBeVisible();
+  await expect(page.getByText("uv run python scripts/evaluate.py")).toBeVisible();
+});
+
+test("results page shows a recorded evaluation", async ({ page }, info) => {
+  test.skip(!hasFixture("evaluation"), "no recorded evaluation fixture");
+  await page.unroute("**/api/**");
+  await mockApi(page, { evaluation: true });
+  const ev = fx("evaluation");
+  await page.goto("/results");
+  await expect(page.getByRole("heading", { name: "Answer statements the evidence supports" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Question by question" })).toBeVisible();
+  await expect(page.locator("tbody tr")).toHaveCount(ev.questions.length);
+  await noSidewaysScroll(page);
+  await page.screenshot({ path: `e2e/screenshots/${info.project.name}-results.png`, fullPage: true });
 });

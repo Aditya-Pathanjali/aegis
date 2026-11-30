@@ -43,17 +43,20 @@ export function useTheme(): [Theme, () => void] {
 export function useLoad<T>(load: () => Promise<T>, key: unknown = null) {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Tracked separately: a load may finish with null ("nothing there"), which is not "loading".
+  const [done, setDone] = useState(false);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     let alive = true;
+    setDone(false);
     load()
-      .then((d) => alive && (setData(d), setError(null)))
-      .catch((e: unknown) => alive && setError(e instanceof Error ? e.message : String(e)));
+      .then((d) => alive && (setData(d), setError(null), setDone(true)))
+      .catch((e: unknown) => alive && (setError(e instanceof Error ? e.message : String(e)), setDone(true)));
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, tick]);
   const reload = useCallback(() => setTick((t) => t + 1), []);
-  return { data, error, reload, loading: data === null && error === null };
+  return { data, error, reload, loading: !done };
 }

@@ -15,6 +15,9 @@ export type EvidenceItem = S["EvidenceItem"];
 export type ChunkItem = S["ChunkItem"];
 export type FinalReport = S["FinalReport"];
 export type ApprovalAction = S["ApprovalAction"];
+export type Evaluation = S["EvaluationResults"];
+export type EvalSummary = S["EvalModeSummary"];
+export type EvalRow = S["EvalRow"];
 
 export const ACTIVE_STATUSES = new Set(["queued", "planning", "executing", "verifying", "retrying", "synthesizing", "pending"]);
 export const FINAL_STATUSES = new Set(["completed", "failed", "rejected", "cancelled"]);
@@ -69,6 +72,12 @@ export const api = {
   series: (column: string, points = 40) =>
     request<Series>(`/api/dataset/series?column=${encodeURIComponent(column)}&points=${points}`),
   documents: () => request<DocumentInfo[]>("/api/documents"),
+  /** The latest evaluation, or null when none has been run yet. */
+  evaluation: () =>
+    request<Evaluation>("/api/evaluation").catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 404) return null;
+      throw e;
+    }),
   runs: (limit = 50) => request<RunSummary[]>(`/api/runs?limit=${limit}`),
   run: (id: string) => request<RunDetail>(`/api/runs/${encodeURIComponent(id)}`),
   createRun: (input: { query: string; requireApproval: boolean; verifyClaims: boolean; file?: File | null }) => {

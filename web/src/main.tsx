@@ -9,6 +9,7 @@ import { createBrowserRouter, RouterProvider } from "react-router";
 import { Shell } from "./components/Shell";
 import { HomePage } from "./pages/HomePage";
 import { DocumentsPage, FleetPage, NotFoundPage } from "./pages/OtherPages";
+import { ResultsPage } from "./pages/ResultsPage";
 import { RunPage } from "./pages/RunPage";
 
 const router = createBrowserRouter([
@@ -19,6 +20,7 @@ const router = createBrowserRouter([
       { path: "/runs/:runId", element: <RunPage /> },
       { path: "/fleet", element: <FleetPage /> },
       { path: "/documents", element: <DocumentsPage /> },
+      { path: "/results", element: <ResultsPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],
   },

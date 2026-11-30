@@ -83,6 +83,10 @@ class Settings(BaseSettings):
         default=REPO_ROOT / "data" / "samples" / "fleet_snapshot.csv",
         description="Dataset used when a run does not upload its own CSV.",
     )
+    eval_results: Path = Field(
+        default=REPO_ROOT / "data" / "eval" / "results.json",
+        description="Evaluation summary written by scripts/evaluate.py and shown on the Results page.",
+    )
     runs_dir: Path = Field(
         default=REPO_ROOT / "runs",
         description="Folder where finished runs are saved as JSON.",
@@ -90,6 +94,11 @@ class Settings(BaseSettings):
     llm_max_output_tokens: int = Field(
         default=4096,
         description="Default maximum output tokens for LLM generation.",
+    )
+    llm_requests_per_minute: Optional[int] = Field(
+        default=None,
+        ge=1,
+        description="Space model requests to stay under a per-minute quota (Gemini free tier: 15). Unset: no pacing.",
     )
     llm_max_retries: int = Field(
         default=3,

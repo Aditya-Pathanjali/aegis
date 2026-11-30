@@ -160,6 +160,63 @@ class UnitSeries(BaseModel):
     points: List[List[float]]
 
 
+class EvalModeSummary(BaseModel):
+    runs: int = 0
+    answered: int = 0
+    failed: int = 0
+    answer_statements: int = 0
+    answer_statements_supported: int = 0
+    answer_support_rate: Optional[float] = None
+    numbers_stated: int = 0
+    numbers_unsupported: int = 0
+    unsupported_number_rate: Optional[float] = None
+    ranking_questions: int = 0
+    ranking_top1_correct: int = 0
+    ranking_mean_hit_rate: Optional[float] = None
+    fact_questions: int = 0
+    facts_correct: int = 0
+    document_questions: int = 0
+    documents_correct: int = 0
+    claims_made: int = 0
+    claims_kept: Optional[int] = None
+    mean_duration_s: Optional[float] = None
+    total_tokens: int = 0
+    total_llm_calls: int = 0
+    total_cost_usd: Optional[float] = None
+
+
+class EvalQuestion(BaseModel):
+    id: str
+    type: str
+    question: str
+    k: int = 3
+
+
+class EvalRow(BaseModel):
+    question_id: str
+    mode: str
+    run_id: Optional[str] = None
+    status: Optional[str] = None
+    error: Optional[str] = None
+    answer: List[str] = Field(default_factory=list)
+    support: Optional[Dict[str, Optional[int]]] = None
+    numbers: Optional[Dict[str, Any]] = None
+    accuracy: Optional[Dict[str, Any]] = None
+    claims_made: Optional[int] = None
+    claims_kept: Optional[int] = None
+    duration_s: Optional[float] = None
+
+
+class EvaluationResults(BaseModel):
+    generated_at: str
+    provider: Optional[str] = None
+    model: Optional[str] = None
+    method: str = ""
+    questions: List[EvalQuestion] = Field(default_factory=list)
+    modes: Dict[str, EvalModeSummary] = Field(default_factory=dict)
+    rows: List[EvalRow] = Field(default_factory=list)
+
+
 class SeriesResponse(BaseModel):
     column: str
     min: float

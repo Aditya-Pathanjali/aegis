@@ -94,6 +94,25 @@
         }
       }
     },
+    "/api/evaluation": {
+      "get": {
+        "summary": "Evaluation",
+        "description": "The latest evaluation summary (scripts/evaluate.py), or 404 when none has run.",
+        "operationId": "evaluation_api_evaluation_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EvaluationResults"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/documents": {
       "get": {
         "summary": "Documents",
@@ -637,6 +656,383 @@
           "title"
         ],
         "title": "DocumentInfo"
+      },
+      "EvalModeSummary": {
+        "properties": {
+          "runs": {
+            "type": "integer",
+            "title": "Runs",
+            "default": 0
+          },
+          "answered": {
+            "type": "integer",
+            "title": "Answered",
+            "default": 0
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "default": 0
+          },
+          "answer_statements": {
+            "type": "integer",
+            "title": "Answer Statements",
+            "default": 0
+          },
+          "answer_statements_supported": {
+            "type": "integer",
+            "title": "Answer Statements Supported",
+            "default": 0
+          },
+          "answer_support_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer Support Rate"
+          },
+          "numbers_stated": {
+            "type": "integer",
+            "title": "Numbers Stated",
+            "default": 0
+          },
+          "numbers_unsupported": {
+            "type": "integer",
+            "title": "Numbers Unsupported",
+            "default": 0
+          },
+          "unsupported_number_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unsupported Number Rate"
+          },
+          "ranking_questions": {
+            "type": "integer",
+            "title": "Ranking Questions",
+            "default": 0
+          },
+          "ranking_top1_correct": {
+            "type": "integer",
+            "title": "Ranking Top1 Correct",
+            "default": 0
+          },
+          "ranking_mean_hit_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ranking Mean Hit Rate"
+          },
+          "fact_questions": {
+            "type": "integer",
+            "title": "Fact Questions",
+            "default": 0
+          },
+          "facts_correct": {
+            "type": "integer",
+            "title": "Facts Correct",
+            "default": 0
+          },
+          "document_questions": {
+            "type": "integer",
+            "title": "Document Questions",
+            "default": 0
+          },
+          "documents_correct": {
+            "type": "integer",
+            "title": "Documents Correct",
+            "default": 0
+          },
+          "claims_made": {
+            "type": "integer",
+            "title": "Claims Made",
+            "default": 0
+          },
+          "claims_kept": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claims Kept"
+          },
+          "mean_duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Duration S"
+          },
+          "total_tokens": {
+            "type": "integer",
+            "title": "Total Tokens",
+            "default": 0
+          },
+          "total_llm_calls": {
+            "type": "integer",
+            "title": "Total Llm Calls",
+            "default": 0
+          },
+          "total_cost_usd": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Cost Usd"
+          }
+        },
+        "type": "object",
+        "title": "EvalModeSummary"
+      },
+      "EvalQuestion": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "title": "Type"
+          },
+          "question": {
+            "type": "string",
+            "title": "Question"
+          },
+          "k": {
+            "type": "integer",
+            "title": "K",
+            "default": 3
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "question"
+        ],
+        "title": "EvalQuestion"
+      },
+      "EvalRow": {
+        "properties": {
+          "question_id": {
+            "type": "string",
+            "title": "Question Id"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "answer": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Answer"
+          },
+          "support": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Support"
+          },
+          "numbers": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numbers"
+          },
+          "accuracy": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy"
+          },
+          "claims_made": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claims Made"
+          },
+          "claims_kept": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claims Kept"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question_id",
+          "mode"
+        ],
+        "title": "EvalRow"
+      },
+      "EvaluationResults": {
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "title": "Generated At"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method",
+            "default": ""
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/EvalQuestion"
+            },
+            "type": "array",
+            "title": "Questions"
+          },
+          "modes": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/EvalModeSummary"
+            },
+            "type": "object",
+            "title": "Modes"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/EvalRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at"
+        ],
+        "title": "EvaluationResults"
       },
       "EvidenceItem": {
         "properties": {

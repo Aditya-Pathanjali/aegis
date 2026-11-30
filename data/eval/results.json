@@ -1,0 +1,892 @@
+{
+  "generated_at": "2026-11-28T16:13:21.094603+00:00",
+  "provider": "gemini",
+  "model": "gemini-3.5-flash-lite",
+  "method": "Each question runs twice on the 20-engine fleet: with the verifier on, and with it off (claims go to the writer unchecked). Both answers are then graded the same way. Answer support: each statement of the final answer goes through the verifier against everything that run gathered; it counts as supported only if the judge quotes the evidence word for word and its numbers match. Unsupported numbers: numbers in the answer that appear nowhere in that evidence, counted without a model. Accuracy: ranking questions against NASA's true remaining useful life, fact questions against values computed from the CSV, document questions by required terms. The judge is the same model that answers.",
+  "questions": [
+    {
+      "id": "rank-inspect",
+      "type": "ranking",
+      "k": 3,
+      "question": "Which engines should we inspect first, and why?"
+    },
+    {
+      "id": "rank-closest",
+      "type": "ranking",
+      "k": 3,
+      "question": "Which three engines are closest to failure?"
+    },
+    {
+      "id": "rank-five",
+      "type": "ranking",
+      "k": 5,
+      "question": "Rank the five engines that have degraded the most so far."
+    },
+    {
+      "id": "rank-worst",
+      "type": "ranking",
+      "k": 1,
+      "question": "Which single engine is in the worst condition right now, and why?"
+    },
+    {
+      "id": "fact-cycles",
+      "type": "fact",
+      "question": "How many operating cycles has engine 7 recorded?",
+      "truth": {
+        "kind": "last_cycle",
+        "unit": 7
+      }
+    },
+    {
+      "id": "fact-latest-ps30",
+      "type": "fact",
+      "question": "Which engine has the highest sensor_11 (Ps30) reading at its latest cycle, and what is that reading?",
+      "truth": {
+        "kind": "latest_max",
+        "column": "sensor_11"
+      }
+    },
+    {
+      "id": "fact-mean",
+      "type": "fact",
+      "question": "What is the average sensor_4 reading of engine 3 over its whole history?",
+      "truth": {
+        "kind": "mean",
+        "unit": 3,
+        "column": "sensor_4"
+      }
+    },
+    {
+      "id": "fact-size",
+      "type": "fact",
+      "question": "How many engines and how many rows does the dataset contain?",
+      "truth": {
+        "kind": "size"
+      }
+    },
+    {
+      "id": "doc-sensor11",
+      "type": "document",
+      "question": "What does sensor_11 measure, and in what unit?",
+      "truth": {
+        "kind": "terms",
+        "all": [
+          "ps30",
+          "psia"
+        ]
+      }
+    },
+    {
+      "id": "doc-fault-mode",
+      "type": "document",
+      "question": "What fault mode do the engines in this dataset have?",
+      "truth": {
+        "kind": "terms",
+        "any": [
+          "high-pressure compressor",
+          "hpc"
+        ]
+      }
+    }
+  ],
+  "modes": {
+    "on": {
+      "runs": 10,
+      "answered": 10,
+      "failed": 0,
+      "answer_statements": 50,
+      "answer_statements_supported": 43,
+      "answer_support_rate": 0.86,
+      "numbers_stated": 124,
+      "numbers_unsupported": 0,
+      "unsupported_number_rate": 0.0,
+      "ranking_questions": 4,
+      "ranking_top1_correct": 1,
+      "ranking_mean_hit_rate": 0.3,
+      "fact_questions": 4,
+      "facts_correct": 4,
+      "document_questions": 2,
+      "documents_correct": 2,
+      "claims_made": 50,
+      "claims_kept": 38,
+      "mean_duration_s": 51.9,
+      "total_tokens": 640861,
+      "total_llm_calls": 154,
+      "total_cost_usd": 0.0
+    },
+    "off": {
+      "runs": 10,
+      "answered": 10,
+      "failed": 0,
+      "answer_statements": 46,
+      "answer_statements_supported": 37,
+      "answer_support_rate": 0.8043,
+      "numbers_stated": 111,
+      "numbers_unsupported": 2,
+      "unsupported_number_rate": 0.018,
+      "ranking_questions": 4,
+      "ranking_top1_correct": 1,
+      "ranking_mean_hit_rate": 0.35,
+      "fact_questions": 4,
+      "facts_correct": 4,
+      "document_questions": 2,
+      "documents_correct": 2,
+      "claims_made": 73,
+      "claims_kept": null,
+      "mean_duration_s": 47.9,
+      "total_tokens": 627573,
+      "total_llm_calls": 118,
+      "total_cost_usd": 0.0
+    }
+  },
+  "rows": [
+    {
+      "question_id": "doc-fault-mode",
+      "mode": "on",
+      "run_id": "run-2f62cf2ba81d",
+      "status": "waiting_approval",
+      "error": null,
+      "answer": [
+        "Dataset FD001 simulates a single operating condition at sea level and a single fault mode which is high-pressure compressor (HPC) degradation.",
+        "Focus degradation tracking methods on multi-cycle trends rather than single readings to account for sensor noise.",
+        "Dataset FD001 simulates a single operating condition at sea level and a single fault mode which is high-pressure compressor (HPC) degradation.",
+        "Tracking trends across many operating cycles is more reliable for detecting degradation than evaluating a single reading because the dataset contains sensor noise."
+      ],
+      "support": {
+        "statements": 4,
+        "supported": 4
+      },
+      "numbers": {
+        "stated": 0,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "missing_terms": [],
+        "correct": true
+      },
+      "claims_made": 10,
+      "claims_kept": 6,
+      "duration_s": 126.76
+    },
+    {
+      "question_id": "doc-sensor11",
+      "mode": "on",
+      "run_id": "run-7e9806660aaf",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "Sensor 11 measures static pressure at the High-Pressure Compressor outlet in units of psia based on its designation as Ps30.",
+        "Document sensor_11 as Ps30 and ensure data pipelines correctly label its unit as psia.",
+        "sensor_11 is designated as Ps30, which measures the static pressure at the High-Pressure Compressor outlet.",
+        "The measurement unit for sensor_11 is psia."
+      ],
+      "support": {
+        "statements": 4,
+        "supported": 4
+      },
+      "numbers": {
+        "stated": 1,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "missing_terms": [],
+        "correct": true
+      },
+      "claims_made": 2,
+      "claims_kept": 2,
+      "duration_s": 47.8
+    },
+    {
+      "question_id": "fact-cycles",
+      "mode": "on",
+      "run_id": "run-f579ab4be2e6",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "Engine 7 recorded a maximum of 160 operating cycles based on verified data.",
+        "Record and track the 160 operating cycles for Engine 7 maintenance planning.",
+        "Engine 7 has reached a maximum of 160 operating cycles."
+      ],
+      "support": {
+        "statements": 3,
+        "supported": 3
+      },
+      "numbers": {
+        "stated": 6,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "expected": [
+          160.0
+        ],
+        "found": [
+          true
+        ],
+        "correct": true
+      },
+      "claims_made": 1,
+      "claims_kept": 1,
+      "duration_s": 23.14
+    },
+    {
+      "question_id": "fact-latest-ps30",
+      "mode": "on",
+      "run_id": "run-1ad10c65da9f",
+      "status": "waiting_approval",
+      "error": null,
+      "answer": [
+        "Engine 20 holds the highest sensor_11 (Ps30) reading at its latest cycle, recording a value of 48.13 at time cycle 184.",
+        "Monitor Engine 20 closely at time cycle 184 and surrounding operational points given its peak sensor_11 reading of 48.13.",
+        "Engine 20 has the highest sensor_11 reading at its latest cycle.",
+        "The maximum sensor_11 value is 48.13 and occurs at time cycle 184."
+      ],
+      "support": {
+        "statements": 4,
+        "supported": 4
+      },
+      "numbers": {
+        "stated": 9,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "expected": [
+          20.0,
+          48.13
+        ],
+        "found": [
+          true,
+          true
+        ],
+        "correct": true
+      },
+      "claims_made": 2,
+      "claims_kept": 1,
+      "duration_s": 14.83
+    },
+    {
+      "question_id": "fact-mean",
+      "mode": "on",
+      "run_id": "run-1f627d1b0b86",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "The average value of sensor_4 for engine 3 over its whole history of 126 operating cycles is 1408.89.",
+        "Use the baseline sensor_4 average of 1408.89 for engine 3 when performing further longitudinal health monitoring or anomaly detection.",
+        "Engine 3 completed a total of 126 operating cycles in the dataset.",
+        "The computed average reading for sensor_4 on engine 3 is 1408.8903174603174."
+      ],
+      "support": {
+        "statements": 4,
+        "supported": 4
+      },
+      "numbers": {
+        "stated": 9,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "expected": [
+          1408.8903174603176
+        ],
+        "found": [
+          true
+        ],
+        "correct": true
+      },
+      "claims_made": 1,
+      "claims_kept": 1,
+      "duration_s": 18.62
+    },
+    {
+      "question_id": "fact-size",
+      "mode": "on",
+      "run_id": "run-c7fdb592b816",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "The dataset contains 2,435 total rows and 20 unique engines in the fleet snapshot with unit numbers ranging from 1 to 20.",
+        "Utilize the verified total of 2,435 rows and 20 unique engines for all subsequent dataset scoping and modeling activities.",
+        "The dataset is structured with a total of 2,435 rows.",
+        "The fleet snapshot consists of 20 unique engines with unit numbers spanning from 1 to 20."
+      ],
+      "support": {
+        "statements": 4,
+        "supported": 4
+      },
+      "numbers": {
+        "stated": 10,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "expected": [
+          20.0,
+          2435.0
+        ],
+        "found": [
+          true,
+          true
+        ],
+        "correct": true
+      },
+      "claims_made": 2,
+      "claims_kept": 2,
+      "duration_s": 12.09
+    },
+    {
+      "question_id": "rank-closest",
+      "mode": "on",
+      "run_id": "run-467205e20f86",
+      "status": "waiting_approval",
+      "error": null,
+      "answer": [
+        "Based on the fleet snapshot cycle counts, Engine Unit 1 has the shortest operating history with a maximum cycle count of 31, Engine Unit 14 has the second shortest with 46 cycles, and Engine Unit 2 has the third shortest with 49 cycles, placing them closest to failure.",
+        "Prioritize immediate inspection and maintenance on Engine Unit 1 due to its minimal operating history of 31 cycles.",
+        "Schedule secondary and tertiary diagnostics for Engine Unit 14 (46 cycles) and Engine Unit 2 (49 cycles) respectively.",
+        "Monitor specific operational parameters including sensor_2, sensor_3, sensor_4, and sensor_14 during upcoming diagnostic procedures.",
+        "Engine Unit 1 has the shortest operating history in the fleet snapshot with a maximum cycle count of 31.",
+        "Engine Unit 14 has the second shortest operating history with a maximum cycle count of 46.",
+        "Engine Unit 2 has the third shortest operating history with a maximum cycle count of 49.",
+        "At their final recorded cycles, Units 1, 14, and 2 exhibited distinct sensor readings for parameters such as sensor_2, sensor_3, sensor_4, and sensor_14."
+      ],
+      "support": {
+        "statements": 8,
+        "supported": 4
+      },
+      "numbers": {
+        "stated": 21,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "named": [
+          1,
+          14,
+          2
+        ],
+        "expected": [
+          20,
+          18,
+          17
+        ],
+        "top1_correct": false,
+        "hits": 0,
+        "hit_rate": 0.0,
+        "correct": false
+      },
+      "claims_made": 9,
+      "claims_kept": 5,
+      "duration_s": 82.73
+    },
+    {
+      "question_id": "rank-five",
+      "mode": "on",
+      "run_id": "run-9cb70debab0f",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "The five engines that have degraded the most based on accumulated operation cycles are Unit 12, Unit 13, Unit 10, Unit 20, and Unit 8.",
+        "Prioritize inspection and maintenance for Unit 12 as it exhibits the highest accumulated operation and degradation cycles.",
+        "Schedule follow-up diagnostics for Units 13, 10, 20, and 8 according to their respective operating longevity and termination sensor metrics.",
+        "Unit 12 has degraded the most with 217 maximum time cycles, terminating with sensor 4 at 1409.64 and sensor 11 at 47.37.",
+        "Unit 13 ranks second in degradation with 195 maximum time cycles, terminating with sensor 4 at 1414.51 and sensor 11 at 47.52.",
+        "Unit 10 ranks third in degradation with 192 maximum time cycles, terminating with sensor 4 at 1398.99 and sensor 11 at 47.59.",
+        "Unit 20 ranks fourth in degradation with 184 maximum time cycles, terminating with sensor 4 at 1419.60 and sensor 11 at 48.13.",
+        "Unit 8 ranks fifth in degradation with 166 maximum time cycles, terminating with sensor 4 at 1413.89 and sensor 11 at 47.59."
+      ],
+      "support": {
+        "statements": 8,
+        "supported": 7
+      },
+      "numbers": {
+        "stated": 40,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "named": [
+          12,
+          13,
+          10,
+          20,
+          8
+        ],
+        "expected": [
+          20,
+          18,
+          17,
+          3,
+          4
+        ],
+        "top1_correct": false,
+        "hits": 1,
+        "hit_rate": 0.2,
+        "correct": false
+      },
+      "claims_made": 5,
+      "claims_kept": 5,
+      "duration_s": 24.75
+    },
+    {
+      "question_id": "rank-inspect",
+      "mode": "on",
+      "run_id": "run-bd05d4648b98",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "Engine 12 should be inspected first due to having the maximum operating hours in the fleet at 217 time cycles, followed by Engine 13 and Engine 10 based on their operating hours.",
+        "Prioritize the inspection sequence starting with Engine 12, followed by Engine 13, and then Engine 10 based on accumulated operating hours.",
+        "Observe multi-cycle deterioration trends rather than relying on isolated single-cycle readings due to inherent sensor noise in the C-MAPSS dataset.",
+        "Engine 12 operated for the maximum operating hours in the fleet with 217 time cycles, making it the primary priority for inspection.",
+        "Engine 13 is ranked second with 195 operating hours, and Engine 10 is ranked third with 192 operating hours.",
+        "Engine 20 reached 184 operating hours with peak final readings of 1419.60 degrees Rankin for sensor_4 and 48.13 psi for sensor_11, while Engine 17 recorded the highest final sensor_14 reading at 8171.98 rpm at cycle 165."
+      ],
+      "support": {
+        "statements": 6,
+        "supported": 5
+      },
+      "numbers": {
+        "stated": 20,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "named": [
+          12,
+          13,
+          10,
+          20,
+          17
+        ],
+        "expected": [
+          20,
+          18,
+          17
+        ],
+        "top1_correct": false,
+        "hits": 0,
+        "hit_rate": 0.0,
+        "correct": false
+      },
+      "claims_made": 10,
+      "claims_kept": 8,
+      "duration_s": 56.83
+    },
+    {
+      "question_id": "rank-worst",
+      "mode": "on",
+      "run_id": "run-ab9d8abc3614",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "Engine 20 is in the worst condition in the fleet, evidenced by recording the highest sensor_4 peak, highest latest-cycle sensor_4 value, highest static pressure in sensor_11, and significant sensor drift.",
+        "Prioritize Engine 20 for maintenance or removal from service given its critical degradation indicators.",
+        "Utilize multi-cycle trend analysis for tracking degradation in the fleet rather than relying on a single reading, accounting for raw sensor noise.",
+        "Engine 20 is in the worst condition right now because it exhibits the highest sensor_4 value of 1419.60 and the highest static pressure in sensor_11 at 48.13 at its latest cycle.",
+        "Engine 20 demonstrates severe degradation by reaching a maximum sensor_4 peak of 1425.58, the highest recorded across the dataset, alongside a drift of +16.89 units above its early-life baseline."
+      ],
+      "support": {
+        "statements": 5,
+        "supported": 4
+      },
+      "numbers": {
+        "stated": 8,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "named": [
+          20
+        ],
+        "expected": [
+          20
+        ],
+        "top1_correct": true,
+        "hits": 1,
+        "hit_rate": 1.0,
+        "correct": true
+      },
+      "claims_made": 8,
+      "claims_kept": 7,
+      "duration_s": 111.25
+    },
+    {
+      "question_id": "doc-fault-mode",
+      "mode": "off",
+      "run_id": "run-25ce4549fcc1",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "Dataset FD001 contains one operating condition at sea level and exhibits a single fault mode: high-pressure compressor (HPC) degradation.",
+        "Monitor sensor parameters related to the high-pressure compressor outlet such as sensor 7, sensor 11, and sensor 12, utilizing trends over multiple cycles to mitigate data noise.",
+        "The engines in the dataset operate under a single condition at sea level, which features high-pressure compressor (HPC) degradation as the specific fault mode.",
+        "The dataset comprises 20 unique engines with recorded time cycles ranging from 1 to 217, containing no null values across its 26 columns."
+      ],
+      "support": {
+        "statements": 4,
+        "supported": 3
+      },
+      "numbers": {
+        "stated": 7,
+        "unsupported": 1,
+        "unsupported_values": [
+          26.0
+        ]
+      },
+      "accuracy": {
+        "missing_terms": [],
+        "correct": true
+      },
+      "claims_made": 11,
+      "claims_kept": null,
+      "duration_s": 112.02
+    },
+    {
+      "question_id": "doc-sensor11",
+      "mode": "off",
+      "run_id": "run-c6d19b804f8b",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "Sensor_11 measures Ps30, which is the static pressure at the high-pressure compressor (HPC) outlet, and its reporting unit is psia.",
+        "Ensure that any downstream data processing or telemetry parsing pipelines correctly label sensor_11 output as static pressure (Ps30) in units of psia.",
+        "Sensor_11 measures Ps30, corresponding to the static pressure at the high-pressure compressor (HPC) outlet.",
+        "The reporting unit for sensor_11 is psia."
+      ],
+      "support": {
+        "statements": 4,
+        "supported": 4
+      },
+      "numbers": {
+        "stated": 0,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "missing_terms": [],
+        "correct": true
+      },
+      "claims_made": 2,
+      "claims_kept": null,
+      "duration_s": 9.2
+    },
+    {
+      "question_id": "fact-cycles",
+      "mode": "off",
+      "run_id": "run-afc827250358",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "Engine 7 has recorded a total of 160 operating cycles, with values ranging from 1 to 160.",
+        "Log and track future maintenance schedules for Engine 7 based on the baseline of 160 recorded operating cycles.",
+        "Engine 7 has a total count of 160 recorded operating cycles spanning from 1 to 160."
+      ],
+      "support": {
+        "statements": 3,
+        "supported": 2
+      },
+      "numbers": {
+        "stated": 10,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "expected": [
+          160.0
+        ],
+        "found": [
+          true
+        ],
+        "correct": true
+      },
+      "claims_made": 1,
+      "claims_kept": null,
+      "duration_s": 41.62
+    },
+    {
+      "question_id": "fact-latest-ps30",
+      "mode": "off",
+      "run_id": "run-3921b18e9152",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "Engine 20 has the highest sensor_11 (Ps30) reading at its latest cycle with a value of 48.13.",
+        "Monitor Engine 20 closely due to its elevated sensor_11 reading at its latest cycle.",
+        "Engine 20 achieves the maximum sensor_11 reading among all analyzed engines at its latest cycle."
+      ],
+      "support": {
+        "statements": 3,
+        "supported": 3
+      },
+      "numbers": {
+        "stated": 4,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "expected": [
+          20.0,
+          48.13
+        ],
+        "found": [
+          true,
+          true
+        ],
+        "correct": true
+      },
+      "claims_made": 20,
+      "claims_kept": null,
+      "duration_s": 23.17
+    },
+    {
+      "question_id": "fact-mean",
+      "mode": "off",
+      "run_id": "run-9e46a22c02b6",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "The average sensor_4 reading of engine 3 over its whole history of 126 operating cycles is 1408.8903174603174, with complete data availability across all dataset columns.",
+        "Utilize the calculated sensor_4 baseline average of 1408.89 for engine 3 when performing ongoing anomaly detection across its 126 historical cycles.",
+        "Engine 3 contains a total of 126 historical operating cycle records spanning from time cycle 1 to 126.",
+        "The computed average value of sensor_4 for engine 3 over its entire recorded history is 1408.8903174603174.",
+        "The dataset contains no missing values across any columns, ensuring full data integrity for the analysis."
+      ],
+      "support": {
+        "statements": 5,
+        "supported": 5
+      },
+      "numbers": {
+        "stated": 12,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "expected": [
+          1408.8903174603176
+        ],
+        "found": [
+          true
+        ],
+        "correct": true
+      },
+      "claims_made": 3,
+      "claims_kept": null,
+      "duration_s": 21.38
+    },
+    {
+      "question_id": "fact-size",
+      "mode": "off",
+      "run_id": "run-786e96466302",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "The dataset contains 2,435 total rows representing operating cycles across a total of 20 unique engines.",
+        "Utilize the confirmed 2,435 operating cycle rows and 20 unique engines for subsequent data modeling and verification.",
+        "The dataset contains a total of 2,435 rows which represent operating cycles across the 20 engines.",
+        "There are exactly 20 unique engines with unit numbers ranging from 1 to 20.",
+        "The dataset is complete with no missing values across its 2,435 rows and 26 columns."
+      ],
+      "support": {
+        "statements": 5,
+        "supported": 4
+      },
+      "numbers": {
+        "stated": 11,
+        "unsupported": 1,
+        "unsupported_values": [
+          26.0
+        ]
+      },
+      "accuracy": {
+        "expected": [
+          20.0,
+          2435.0
+        ],
+        "found": [
+          true,
+          true
+        ],
+        "correct": true
+      },
+      "claims_made": 4,
+      "claims_kept": null,
+      "duration_s": 28.09
+    },
+    {
+      "question_id": "rank-closest",
+      "mode": "off",
+      "run_id": "run-5313851f6bc0",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "Based on maximum operational hours, the three engines closest to failure are Unit 12, Unit 13, and Unit 10.",
+        "Prioritize inspection and maintenance on Unit 12, Unit 13, and Unit 10 due to their advanced operational hours and wear states.",
+        "The dataset comprises 20 turbofan engines with operational lifespans ranging from 31 cycles to 217 cycles.",
+        "Engines are ranked by their maximum operational hours, identifying Unit 12 at 217 cycles, Unit 13 at 195 cycles, and Unit 10 at 192 cycles as the ones with the highest operational duration."
+      ],
+      "support": {
+        "statements": 4,
+        "supported": 4
+      },
+      "numbers": {
+        "stated": 15,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "named": [
+          12,
+          13,
+          10
+        ],
+        "expected": [
+          20,
+          18,
+          17
+        ],
+        "top1_correct": false,
+        "hits": 0,
+        "hit_rate": 0.0,
+        "correct": false
+      },
+      "claims_made": 11,
+      "claims_kept": null,
+      "duration_s": 94.33
+    },
+    {
+      "question_id": "rank-five",
+      "mode": "off",
+      "run_id": "run-f82ef9bf8f66",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "Engine 18, Engine 20, Engine 5, Engine 7, and Engine 13 are the top five engines that have degraded the most based on sensor_4 (T30) increases.",
+        "Prioritize immediate inspection and maintenance on Engine 18 due to its leading rate of degradation in sensor_4.",
+        "Schedule comprehensive diagnostic evaluations for Engine 20, Engine 5, Engine 7, and Engine 13 corresponding to their respective sensor_4 degradation rankings.",
+        "Engine 18 experienced the highest sensor_4 increase of 23.99 units over 133 operational cycles.",
+        "Engine 20 experienced the second highest sensor_4 increase of 21.82 units over 184 cycles.",
+        "Engine 5 experienced the third highest sensor_4 increase of 17.34 units over 98 cycles.",
+        "Engine 7 experienced the fourth highest sensor_4 increase of 13.75 units over 160 cycles.",
+        "Engine 13 experienced the fifth highest sensor_4 increase of 13.54 units over 195 cycles."
+      ],
+      "support": {
+        "statements": 8,
+        "supported": 7
+      },
+      "numbers": {
+        "stated": 25,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "named": [
+          18,
+          20,
+          5,
+          7,
+          13
+        ],
+        "expected": [
+          20,
+          18,
+          17,
+          3,
+          4
+        ],
+        "top1_correct": false,
+        "hits": 2,
+        "hit_rate": 0.4,
+        "correct": false
+      },
+      "claims_made": 5,
+      "claims_kept": null,
+      "duration_s": 16.47
+    },
+    {
+      "question_id": "rank-inspect",
+      "mode": "off",
+      "run_id": "run-deee7f201049",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "Engine unit 12 should be inspected first due to having the maximum operational history in the fleet snapshot with 217 time cycles, followed by unit 13 with 195 cycles and unit 10 with 192 cycles.",
+        "Prioritize engine unit 12 for the first inspection due to its highest operational history of 217 time cycles.",
+        "Schedule subsequent inspections for engine unit 13 (195 cycles) and unit 10 (192 cycles).",
+        "Engine unit 12 possesses the maximum operational history in the fleet snapshot with 217 time cycles.",
+        "Engine unit 13 follows unit 12 with 195 cycles, and unit 10 follows with 192 cycles.",
+        "Engine unit 1 has the shortest operational history in the fleet snapshot with 31 time cycles."
+      ],
+      "support": {
+        "statements": 6,
+        "supported": 5
+      },
+      "numbers": {
+        "stated": 21,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "named": [
+          12,
+          13,
+          10,
+          1
+        ],
+        "expected": [
+          20,
+          18,
+          17
+        ],
+        "top1_correct": false,
+        "hits": 0,
+        "hit_rate": 0.0,
+        "correct": false
+      },
+      "claims_made": 10,
+      "claims_kept": null,
+      "duration_s": 69.94
+    },
+    {
+      "question_id": "rank-worst",
+      "mode": "off",
+      "run_id": "run-354f2d07cbc5",
+      "status": "completed",
+      "error": null,
+      "answer": [
+        "Engine 20 is in the worst condition in the fleet due to exhibiting the maximum HPC outlet temperature proxy and core exhaust temperature at its final recorded operating cycle.",
+        "Prioritize immediate inspection and maintenance on Engine 20 given its critical sensor temperature metrics indicating extreme degradation.",
+        "Engine 20 is identified as the single worst engine based on maximum HPC outlet temperature proxy and core exhaust temperature at cycle 184.",
+        "Engine 17 exhibits the highest core HPC outlet fuel flow/pressure indicator at its final recorded operating cycle 165."
+      ],
+      "support": {
+        "statements": 4,
+        "supported": 0
+      },
+      "numbers": {
+        "stated": 6,
+        "unsupported": 0,
+        "unsupported_values": []
+      },
+      "accuracy": {
+        "named": [
+          20,
+          17
+        ],
+        "expected": [
+          20
+        ],
+        "top1_correct": true,
+        "hits": 1,
+        "hit_rate": 1.0,
+        "correct": true
+      },
+      "claims_made": 6,
+      "claims_kept": null,
+      "duration_s": 62.86
+    }
+  ]
+}

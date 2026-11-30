@@ -15,6 +15,7 @@ from aegis.api.schemas import (
     DatasetResponse,
     DecisionRequest,
     DocumentInfo,
+    EvaluationResults,
     HealthResponse,
     RunCreateRequest,
     RunDetail,
@@ -112,6 +113,15 @@ def sample_dataset_series(column: str = "sensor_11", points: int = 40) -> Series
     if series is None:
         raise HTTPException(status_code=422, detail="This dataset has no unit_number and time_cycles columns.")
     return SeriesResponse(**series)
+
+
+@router.get("/evaluation", response_model=EvaluationResults)
+def evaluation() -> EvaluationResults:
+    """The latest evaluation summary (scripts/evaluate.py), or 404 when none has run."""
+    path = get_settings().eval_results
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Not measured yet. Run scripts/evaluate.py to measure.")
+    return EvaluationResults.model_validate_json(path.read_text(encoding="utf-8"))
 
 
 @router.get("/documents", response_model=List[DocumentInfo])

@@ -179,3 +179,20 @@ def test_factory_builds_gemini_provider(monkeypatch):
     provider = get_llm_provider(Settings(provider="gemini", model=MODEL))
     assert isinstance(provider, GeminiProvider)
     assert provider.model == MODEL
+
+
+def test_request_pacer_holds_to_the_per_minute_limit():
+    from aegis.llm.ratelimit import RequestPacer
+
+    now = [0.0]
+    slept: list = []
+
+    def sleep(s: float) -> None:
+        slept.append(s)
+        now[0] += s
+
+    pacer = RequestPacer(3, clock=lambda: now[0], sleep=sleep)
+    assert [pacer.wait() for _ in range(3)] == [0.0, 0.0, 0.0]
+    waited = pacer.wait()  # the 4th request in the same minute waits for the first to age out
+    assert waited == pytest.approx(60.05, abs=0.01)
+    assert now[0] == pytest.approx(60.05, abs=0.01)

@@ -28,6 +28,7 @@ from pydantic import BaseModel, ValidationError
 from aegis.config import Settings, get_settings
 from aegis.llm.errors import LLMRequestError, StructuredOutputError
 from aegis.llm.pricing import calculate_cost
+from aegis.llm.ratelimit import pace
 from aegis.llm.types import (
     LLMResponse,
     Message,
@@ -98,8 +99,10 @@ class GeminiProvider:
                     timeout=int(self.settings.llm_timeout_s * 1000),
                     # The free tier answers 429 when its per-minute limit is hit; back off and retry.
                     retry_options=types.HttpRetryOptions(
-                        attempts=retries + 1,
-                        initial_delay=2.0,
+                        # Gemini asks for waits of up to about a minute after a 429: back off
+                        # 4, 8, 16, 32, 60 s so one busy minute does not fail the run.
+                        attempts=max(retries, 5) + 1,
+                        initial_delay=4.0,
                         max_delay=60.0,
                         http_status_codes=RETRYABLE_STATUS,
                     ),
@@ -219,6 +222,7 @@ class GeminiProvider:
         )
         t0 = time.perf_counter()
         try:
+            pace(self.settings.llm_requests_per_minute)
             resp = self.client.models.generate_content(
                 model=self.model, contents=self._map_messages(messages), config=config
             )
@@ -267,6 +271,7 @@ class GeminiProvider:
             response_schema=schema,
         )
         try:
+            pace(self.settings.llm_requests_per_minute)
             return self.client.models.generate_content(model=self.model, contents=contents, config=config)
         except errors.APIError as exc:
             self._raise(exc)

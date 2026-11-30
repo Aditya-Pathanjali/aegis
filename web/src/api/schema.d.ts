@@ -61,6 +61,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/evaluation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Evaluation
+         * @description The latest evaluation summary (scripts/evaluate.py), or 404 when none has run.
+         */
+        get: operations["evaluation_api_evaluation_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/documents": {
         parameters: {
             query?: never;
@@ -322,6 +342,170 @@ export interface components {
              * @default 0
              */
             chunk_count: number;
+        };
+        /** EvalModeSummary */
+        EvalModeSummary: {
+            /**
+             * Runs
+             * @default 0
+             */
+            runs: number;
+            /**
+             * Answered
+             * @default 0
+             */
+            answered: number;
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
+            /**
+             * Answer Statements
+             * @default 0
+             */
+            answer_statements: number;
+            /**
+             * Answer Statements Supported
+             * @default 0
+             */
+            answer_statements_supported: number;
+            /** Answer Support Rate */
+            answer_support_rate?: number | null;
+            /**
+             * Numbers Stated
+             * @default 0
+             */
+            numbers_stated: number;
+            /**
+             * Numbers Unsupported
+             * @default 0
+             */
+            numbers_unsupported: number;
+            /** Unsupported Number Rate */
+            unsupported_number_rate?: number | null;
+            /**
+             * Ranking Questions
+             * @default 0
+             */
+            ranking_questions: number;
+            /**
+             * Ranking Top1 Correct
+             * @default 0
+             */
+            ranking_top1_correct: number;
+            /** Ranking Mean Hit Rate */
+            ranking_mean_hit_rate?: number | null;
+            /**
+             * Fact Questions
+             * @default 0
+             */
+            fact_questions: number;
+            /**
+             * Facts Correct
+             * @default 0
+             */
+            facts_correct: number;
+            /**
+             * Document Questions
+             * @default 0
+             */
+            document_questions: number;
+            /**
+             * Documents Correct
+             * @default 0
+             */
+            documents_correct: number;
+            /**
+             * Claims Made
+             * @default 0
+             */
+            claims_made: number;
+            /** Claims Kept */
+            claims_kept?: number | null;
+            /** Mean Duration S */
+            mean_duration_s?: number | null;
+            /**
+             * Total Tokens
+             * @default 0
+             */
+            total_tokens: number;
+            /**
+             * Total Llm Calls
+             * @default 0
+             */
+            total_llm_calls: number;
+            /** Total Cost Usd */
+            total_cost_usd?: number | null;
+        };
+        /** EvalQuestion */
+        EvalQuestion: {
+            /** Id */
+            id: string;
+            /** Type */
+            type: string;
+            /** Question */
+            question: string;
+            /**
+             * K
+             * @default 3
+             */
+            k: number;
+        };
+        /** EvalRow */
+        EvalRow: {
+            /** Question Id */
+            question_id: string;
+            /** Mode */
+            mode: string;
+            /** Run Id */
+            run_id?: string | null;
+            /** Status */
+            status?: string | null;
+            /** Error */
+            error?: string | null;
+            /** Answer */
+            answer?: string[];
+            /** Support */
+            support?: {
+                [key: string]: number | null;
+            } | null;
+            /** Numbers */
+            numbers?: {
+                [key: string]: unknown;
+            } | null;
+            /** Accuracy */
+            accuracy?: {
+                [key: string]: unknown;
+            } | null;
+            /** Claims Made */
+            claims_made?: number | null;
+            /** Claims Kept */
+            claims_kept?: number | null;
+            /** Duration S */
+            duration_s?: number | null;
+        };
+        /** EvaluationResults */
+        EvaluationResults: {
+            /** Generated At */
+            generated_at: string;
+            /** Provider */
+            provider?: string | null;
+            /** Model */
+            model?: string | null;
+            /**
+             * Method
+             * @default
+             */
+            method: string;
+            /** Questions */
+            questions?: components["schemas"]["EvalQuestion"][];
+            /** Modes */
+            modes?: {
+                [key: string]: components["schemas"]["EvalModeSummary"];
+            };
+            /** Rows */
+            rows?: components["schemas"]["EvalRow"][];
         };
         /**
          * EvidenceItem
@@ -1055,6 +1239,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    evaluation_api_evaluation_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EvaluationResults"];
                 };
             };
         };

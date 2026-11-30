@@ -25,6 +25,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY aegis/ ./aegis/
 COPY corpus/ ./corpus/
 COPY data/samples/ ./data/samples/
+COPY data/eval/ ./data/eval/
 RUN uv sync --frozen --no-dev
 
 # Bake the embedding model into the image so startup needs no download.
